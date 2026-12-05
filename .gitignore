@@ -1,4 +1,7 @@
-# Généré par device:provision : contient le secret propre à la caméra (audit C1, C4)
+# Généré par device:provision : contient le secret propre à la caméra
 CameraWebServer/config.h
 *.pem
 build/
+.pio/
+.vscode/*
+!.vscode/extensions.json

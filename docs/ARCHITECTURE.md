@@ -1,0 +1,111 @@
+# Architecture — firmware MyCam
+
+## Vue d'ensemble
+
+```mermaid
+flowchart LR
+  subgraph ESP32-CAM
+    MAIN[CameraWebServer.ino<br/>setup / loop]
+    CAMMOD[app_camera<br/>capteur + verrou]
+    SURV[app_surveillance<br/>tâche FreeRTOS]
+    MOT[app_motion_detector]
+    STO[app_photo_storage<br/>carte SD]
+    DEV[app_device_client<br/>WSS vers l'API]
+    OTA[app_ota]
+    PORTAL[app_wifi_portal<br/>AP + portail captif]
+  end
+  MAIN --> CAMMOD
+  MAIN --> PORTAL
+  MAIN --> SURV
+  MAIN --> DEV
+  SURV --> CAMMOD
+  SURV --> MOT
+  SURV --> STO
+  SURV -- "queueMotion()" --> DEV
+  DEV --> CAMMOD
+  DEV --> OTA
+  DEV -- "wss://API/devices/connect" --> API[(API MyCam)]
+```
+
+## Modules
+
+| Fichier | Responsabilité |
+|---------|----------------|
+| `CameraWebServer.ino` | séquence de démarrage, boucle principale (connexion API) |
+| `settings.h` | réglages **communs** à toutes les caméras (versionné) |
+| `config.h` | identité et secrets **d'une** caméra (généré par l'API, jamais commité) |
+| `board_config.h`, `camera_pins.h` | choix de la carte et brochage (fichiers Espressif) |
+| `app_camera` | initialisation du capteur ; `cameraWithFrame()` : capture sous verrou (direct et SD ne se gênent pas) |
+| `app_device_client` | client WebSocket TLS : authentification, commandes `stream:start/stop/ota`, envoi des images, alertes, heartbeat |
+| `app_ota` | téléchargement HTTPS, vérification SHA-256, installation, redémarrage |
+| `app_surveillance` | tâche de fond : analyse d'une image / 500 ms, photo périodique, photo + alerte sur mouvement |
+| `app_motion_detector` | `MotionDetector::update()` : compare deux JPEG successifs |
+| `app_photo_storage` | montage SD, nommage horodaté, purge des plus anciennes, chiffrement AES-GCM optionnel |
+| `app_wifi_portal` | Wi-Fi enregistré (NVS), point d'accès + portail captif de configuration |
+| `app_security` | comparaison en temps constant, échappement HTML |
+| `app_log.h` | macro `LOGF` (active seulement si `DEBUG_MODE 1`) |
+| `app_httpd.cpp` | serveur HTTP local de debug (compilé seulement si `ENABLE_LOCAL_HTTP 1`) |
+
+## Exécution
+
+| Contexte | Cœur | Ce qui s'y exécute |
+|----------|------|--------------------|
+| `loop()` (tâche Arduino) | 1 | `DeviceClient::loop()` : réseau, envoi des images, alertes en attente, heartbeat |
+| tâche `surveillance` | 1 | détection, photos SD |
+| tâche `config_portal` | 1 | DNS + serveur web du portail (mode configuration uniquement) |
+
+Concurrence :
+
+- accès au capteur sérialisé par un mutex (`cameraWithFrame`) ;
+- la tâche de surveillance ne touche jamais au WebSocket : elle dépose l'alerte (`queueMotion`, section critique)
+  et `loop()` l'envoie ;
+- `PhotoStorage` n'est utilisé que par la tâche de surveillance.
+
+## Séquence de démarrage
+
+```mermaid
+flowchart TD
+  A[Démarrage] --> B{Capteur OK ?}
+  B -- non --> R[Redémarrage après 10 s]
+  B -- oui --> C{Wi-Fi enregistré<br/>et connecté en 30 s ?}
+  C -- non --> P[Portail de configuration<br/>AP ESP32-CAM-XXXXXX]
+  P -- "Wi-Fi saisi" --> R2[Redémarrage]
+  P -- "10 min sans visite<br/>et Wi-Fi déjà connu" --> R2
+  C -- oui --> N[Synchronisation NTP]
+  N --> S[Tâche de surveillance<br/>photos SD + mouvement]
+  S --> L{loop : heure valide ?}
+  L -- oui --> W[Connexion WSS à l'API<br/>reconnexion auto toutes les 5 s]
+  L -- non --> N
+```
+
+La surveillance locale démarre dans tous les cas (même sans Internet ni heure : fichiers nommés `upNNNNNNNNNN.jpg`).
+
+## Configuration
+
+| Fichier | Contenu | Versionné |
+|---------|---------|-----------|
+| `settings.h` | version, debug, intervalles, seuils de mouvement, limite SD, options | oui |
+| `config.h` | `DEVICE_ID`, `DEVICE_SECRET`, `API_HOST/PORT`, `AP_PASSWORD`, autorités racines | **non** (`.gitignore`) |
+| `config.example.h` | modèle de `config.h` | oui |
+
+## Stockage
+
+- **NVS** (`Preferences`, espace `wifi_cfg`) : SSID et mot de passe du Wi-Fi du foyer.
+- **Carte SD** : `/photos/AAAA-MM-JJ_HH-MM-SS.jpg` (ou `.jpg.enc` si chiffrées), limite 6 Go.
+- **Partitions** : `min_spiffs.csv` (deux partitions applicatives pour l'OTA).
+
+## Limites connues
+
+- Détection de mouvement approximative (taille et premiers octets du JPEG) : sensible aux changements de lumière.
+  Piste : décoder une vignette en niveaux de gris (`esp_jpg_decode`, échelle 1/8) — seul `app_motion_detector` change.
+- Wi-Fi 2,4 GHz / WPA2 uniquement.
+- Résolution QVGA (320×240) pour le direct comme pour les photos.
+
+## Technologies
+
+| Domaine | Choix |
+|---------|-------|
+| Matériel | ESP32 (Xtensa double cœur), PSRAM 4 Mo, capteur OV2640/OV3660, lecteur micro-SD |
+| Framework | Arduino-ESP32 core 3.x (ESP-IDF 5), FreeRTOS |
+| Bibliothèques | esp32-camera, WebSockets (links2004), ArduinoJson 7, mbedTLS (SHA-256, AES-GCM), Preferences, SD_MMC |
+| Build | PlatformIO (`platformio.ini`) ou IDE Arduino |

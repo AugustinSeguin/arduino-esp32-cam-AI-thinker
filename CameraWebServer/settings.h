@@ -1,0 +1,39 @@
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+// Réglages COMMUNS à toutes les caméras (versionnés).
+// Ce qui est propre à UNE caméra (identité, secrets, mot de passe d'AP) est dans config.h,
+// généré par `npm run device:provision` côté API et jamais commité.
+
+#define FIRMWARE_VERSION "2.1.0"
+
+// --- Débogage -----------------------------------------------------------------
+// 1 = journaux sur le port série (115200 bauds). Toujours 0 pour une caméra livrée.
+#define DEBUG_MODE 0
+// 1 = serveur HTTP local /stream et /capture (en-tête X-Device-Secret). 0 en production.
+#define ENABLE_LOCAL_HTTP 0
+
+// --- Connexion à l'API ----------------------------------------------------------
+#define API_DEVICE_PATH "/devices/connect"
+#define API_RECONNECT_INTERVAL_MS 5000UL
+#define API_HEARTBEAT_INTERVAL_MS 60000UL
+#define STREAM_FRAME_INTERVAL_MS 100UL  // ~10 images/s au maximum
+
+// --- Wi-Fi ------------------------------------------------------------------------
+#define WIFI_CONNECT_TIMEOUT_MS 30000UL
+// Portail de configuration : redémarrage pour retenter le Wi-Fi enregistré (box encore éteinte)
+#define AP_TIMEOUT_MS (10UL * 60UL * 1000UL)
+#define NTP_RETRY_INTERVAL_MS 30000UL
+
+// --- Photos sur la carte SD ------------------------------------------------------
+#define SAVE_INTERVAL_SECONDS 5
+#define SD_STORAGE_LIMIT_BYTES (6ULL * 1024ULL * 1024ULL * 1024ULL)
+// 1 = photos chiffrées (AES-256-GCM), lisibles avec tools/decrypt_photos.py
+#define ENCRYPT_SD_PHOTOS 0
+
+// --- Détection de mouvement -------------------------------------------------------
+#define MOTION_NOTIFY_COOLDOWN_MS 10000UL
+#define MOTION_SIZE_DIFF_PERCENT 3
+#define MOTION_CONTENT_DIFF_PERCENT 8.0f
+
+#endif  // SETTINGS_H

@@ -1,5 +1,5 @@
-#ifndef APP_START_AP_MODE_H
-#define APP_START_AP_MODE_H
+#ifndef APP_WIFI_PORTAL_H
+#define APP_WIFI_PORTAL_H
 
 #include <Arduino.h>
 
@@ -14,4 +14,4 @@ void startConfigAP();
 
 void stopConfigAP();
 
-#endif  // APP_START_AP_MODE_H
+#endif  // APP_WIFI_PORTAL_H

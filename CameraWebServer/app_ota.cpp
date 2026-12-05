@@ -7,6 +7,7 @@
 
 #include "app_log.h"
 #include "config.h"
+#include "settings.h"
 
 namespace Ota {
 

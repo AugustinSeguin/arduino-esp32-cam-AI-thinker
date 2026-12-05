@@ -5,6 +5,7 @@
 // S'il est activé : authentification par le secret de la caméra comparé en temps constant
 // (audit L1), plus d'en-tête CORS « * », un seul flux simultané.
 #include "config.h"
+#include "settings.h"
 
 #if ENABLE_LOCAL_HTTP
 

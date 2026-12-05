@@ -1,4 +1,4 @@
-#include "app_start_ap_mode.h"
+#include "app_wifi_portal.h"
 
 #include <DNSServer.h>
 #include <Preferences.h>
@@ -8,6 +8,7 @@
 #include "app_log.h"
 #include "app_security.h"
 #include "config.h"
+#include "settings.h"
 
 namespace {
 
@@ -17,11 +18,13 @@ constexpr const char *KEY_PASSWORD = "pass";
 // Anciennes clés chiffrées en AES-ECB avec une clé codée en dur (audit M3) : supprimées.
 constexpr const char *LEGACY_KEYS[] = {"ssid_enc", "pass_enc"};
 constexpr byte DNS_PORT = 53;
+constexpr uint32_t PORTAL_TASK_STACK_BYTES = 6144;
 
 WebServer *server = nullptr;
 DNSServer *dnsServer = nullptr;
 TaskHandle_t portalTask = nullptr;
 volatile bool portalRunning = false;
+bool retryHomeWiFiOnTimeout = false;
 
 bool isValidSsid(const String &ssid) {
   if (ssid.length() < 1 || ssid.length() > 32) return false;
@@ -104,6 +107,22 @@ void redirectToForm() {
   server->send(302);
 }
 
+// Sert le DNS captif et le portail. Si un Wi-Fi est déjà enregistré (box encore en démarrage après
+// une coupure de courant), redémarre au bout de AP_TIMEOUT_MS sans visite pour retenter la connexion.
+void portalLoop(void *) {
+  const uint32_t start = millis();
+  while (portalRunning) {
+    dnsServer->processNextRequest();
+    server->handleClient();
+    if (retryHomeWiFiOnTimeout && millis() - start > AP_TIMEOUT_MS && WiFi.softAPgetStationNum() == 0) {
+      ESP.restart();
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  portalTask = nullptr;
+  vTaskDelete(nullptr);
+}
+
 }  // namespace
 
 bool loadSavedWiFi(String &outSsid, String &outPassword) {
@@ -141,27 +160,9 @@ void startConfigAP() {
   server->begin();
 
   String savedSsid, savedPassword;
-  const bool hasSavedWiFi = loadSavedWiFi(savedSsid, savedPassword);
-
+  retryHomeWiFiOnTimeout = loadSavedWiFi(savedSsid, savedPassword);
   portalRunning = true;
-  xTaskCreatePinnedToCore(
-      [](void *arg) {
-        const bool canRetry = *static_cast<bool *>(arg);
-        delete static_cast<bool *>(arg);
-        const uint32_t start = millis();
-        while (portalRunning) {
-          dnsServer->processNextRequest();
-          server->handleClient();
-          // Box encore en démarrage après une coupure de courant : on retente plus tard.
-          if (canRetry && millis() - start > AP_TIMEOUT_MS && WiFi.softAPgetStationNum() == 0) {
-            ESP.restart();
-          }
-          vTaskDelay(pdMS_TO_TICKS(10));
-        }
-        portalTask = nullptr;
-        vTaskDelete(nullptr);
-      },
-      "config_portal", 6144, new bool(hasSavedWiFi), 1, &portalTask, 1);
+  xTaskCreatePinnedToCore(portalLoop, "config_portal", PORTAL_TASK_STACK_BYTES, nullptr, 1, &portalTask, 1);
 }
 
 void stopConfigAP() {

@@ -12,14 +12,12 @@
 #include "app_log.h"
 #include "app_ota.h"
 #include "config.h"
+#include "settings.h"
 
 namespace DeviceClient {
 
 namespace {
 
-constexpr uint32_t FRAME_INTERVAL_MS = 100;  // ~10 images/s maximum
-constexpr uint32_t HEARTBEAT_INTERVAL_MS = 60000;
-constexpr uint32_t RECONNECT_INTERVAL_MS = 5000;
 
 WebSocketsClient webSocket;
 bool started = false;
@@ -84,7 +82,7 @@ void onEvent(WStype_t type, uint8_t *payload, size_t length) {
 }
 
 void sendFrameIfDue() {
-  if (!streaming || millis() - lastFrameAt < FRAME_INTERVAL_MS) return;
+  if (!streaming || millis() - lastFrameAt < STREAM_FRAME_INTERVAL_MS) return;
   lastFrameAt = millis();
   cameraWithFrame([](camera_fb_t *frame) { webSocket.sendBIN(frame->buf, frame->len); });
 }
@@ -103,7 +101,7 @@ void sendPendingMotion() {
 }
 
 void sendHeartbeatIfDue() {
-  if (millis() - lastHeartbeatAt < HEARTBEAT_INTERVAL_MS) return;
+  if (millis() - lastHeartbeatAt < API_HEARTBEAT_INTERVAL_MS) return;
   lastHeartbeatAt = millis();
   JsonDocument doc;
   doc["type"] = "heartbeat";
@@ -119,7 +117,7 @@ void begin() {
   webSocket.beginSslWithCA(API_HOST, API_PORT, API_DEVICE_PATH, ROOT_CA_PEM, "");
   webSocket.setExtraHeaders(authorizationHeader);
   webSocket.onEvent(onEvent);
-  webSocket.setReconnectInterval(RECONNECT_INTERVAL_MS);
+  webSocket.setReconnectInterval(API_RECONNECT_INTERVAL_MS);
   webSocket.enableHeartbeat(15000, 5000, 2);
   started = true;
 }
