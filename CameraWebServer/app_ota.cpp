@@ -60,7 +60,7 @@ bool installFromUrl(const char *url, const char *expectedSha256Hex) {
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
 
-  WiFiClient *stream = http.getStreamPtr();
+  auto *stream = http.getStreamPtr();  // NetworkClient* sur le core 3.x
   uint8_t buffer[1024];
   int remaining = size;
   uint32_t lastDataAt = millis();
