@@ -1,7 +1,3 @@
-// Ce fichier porte la définition unique des autorités racines (cf. config.h).
-#define MYCAM_DEFINE_ROOT_CA
-#include "config.h"
-
 #include "app_device_client.h"
 
 #include <ArduinoJson.h>
@@ -11,7 +7,8 @@
 #include "app_camera.h"
 #include "app_log.h"
 #include "app_ota.h"
-#include "config.h"
+#include "app_identity.h"
+#include "root_ca.h"
 #include "settings.h"
 
 namespace DeviceClient {
@@ -112,9 +109,12 @@ void sendHeartbeatIfDue() {
 
 void begin() {
   if (started) return;
-  snprintf(authorizationHeader, sizeof(authorizationHeader), "Authorization: Device %s:%s", DEVICE_ID, DEVICE_SECRET);
+  const DeviceIdentity &identity = Identity::get();
+  if (!identity.isProvisioned()) return;  // caméra non préparée : rien à joindre
+  snprintf(authorizationHeader, sizeof(authorizationHeader), "Authorization: Device %s:%s",
+           identity.deviceId.c_str(), identity.deviceSecret.c_str());
 
-  webSocket.beginSslWithCA(API_HOST, API_PORT, API_DEVICE_PATH, ROOT_CA_PEM, "");
+  webSocket.beginSslWithCA(identity.apiHost.c_str(), identity.apiPort, API_DEVICE_PATH, ROOT_CA_PEM, "");
   webSocket.setExtraHeaders(authorizationHeader);
   webSocket.onEvent(onEvent);
   webSocket.setReconnectInterval(API_RECONNECT_INTERVAL_MS);

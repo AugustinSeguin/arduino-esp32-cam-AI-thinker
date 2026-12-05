@@ -5,9 +5,12 @@
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include <algorithm>
+#include <vector>
+
+#include "app_identity.h"
 #include "app_log.h"
 #include "app_security.h"
-#include "config.h"
 #include "settings.h"
 
 namespace {
@@ -18,20 +21,60 @@ constexpr const char *KEY_PASSWORD = "pass";
 // Anciennes clés chiffrées en AES-ECB avec une clé codée en dur (audit M3) : supprimées.
 constexpr const char *LEGACY_KEYS[] = {"ssid_enc", "pass_enc"};
 constexpr byte DNS_PORT = 53;
-constexpr uint32_t PORTAL_TASK_STACK_BYTES = 6144;
+constexpr uint32_t PORTAL_TASK_STACK_BYTES = 8192;
+constexpr size_t MAX_LISTED_NETWORKS = 15;
+constexpr const char *MANUAL_ENTRY = "__manual__";
+
+struct ScannedNetwork {
+  String ssid;
+  int32_t rssi;
+  bool open;
+};
 
 WebServer *server = nullptr;
 DNSServer *dnsServer = nullptr;
 TaskHandle_t portalTask = nullptr;
 volatile bool portalRunning = false;
 bool retryHomeWiFiOnTimeout = false;
+std::vector<ScannedNetwork> networks;
 
+// 1 à 32 octets, sans caractère de contrôle (les accents UTF-8 sont acceptés : « Livebox-Maëlle »).
 bool isValidSsid(const String &ssid) {
   if (ssid.length() < 1 || ssid.length() > 32) return false;
   for (size_t i = 0; i < ssid.length(); i++) {
-    if (ssid[i] < 32 || ssid[i] > 126) return false;
+    if ((uint8_t)ssid[i] < 32 || ssid[i] == 127) return false;
   }
   return true;
+}
+
+// Réseaux visibles, sans doublon (plusieurs bornes d'un même réseau), du plus fort au plus faible.
+// La caméra doit être en mode STA ou AP+STA.
+void scanNetworks() {
+  networks.clear();
+  const int found = WiFi.scanNetworks(false, false);
+  for (int i = 0; i < found; i++) {
+    const String ssid = WiFi.SSID(i);
+    if (ssid.isEmpty()) continue;  // réseau masqué : saisie manuelle
+    auto existing = std::find_if(networks.begin(), networks.end(),
+                                 [&](const ScannedNetwork &network) { return network.ssid == ssid; });
+    if (existing != networks.end()) {
+      existing->rssi = std::max(existing->rssi, WiFi.RSSI(i));
+      continue;
+    }
+    networks.push_back({ssid, WiFi.RSSI(i), WiFi.encryptionType(i) == WIFI_AUTH_OPEN});
+  }
+  WiFi.scanDelete();
+  std::sort(networks.begin(), networks.end(),
+            [](const ScannedNetwork &a, const ScannedNetwork &b) { return a.rssi > b.rssi; });
+  if (networks.size() > MAX_LISTED_NETWORKS) networks.resize(MAX_LISTED_NETWORKS);
+  LOGF("%u réseau(x) Wi-Fi détecté(s)", (unsigned)networks.size());
+}
+
+const char *signalBars(int32_t rssi) {
+  if (rssi >= -60) return "▂▄▆█";
+  if (rssi >= -70) return "▂▄▆";
+  if (rssi >= -80) return "▂▄";
+  return "▂";
 }
 
 bool isValidWifiPassword(const String &password) {
@@ -51,12 +94,16 @@ void sendPage(int status, const String &body) {
   String page = F("<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
                   "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                   "<title>Configuration MyCam</title><style>"
-                  "body{font-family:Arial,sans-serif;margin:0;background:#f7f7f7;color:#222}"
-                  ".wrap{max-width:480px;margin:4vh auto;padding:18px;background:#fff;border-radius:8px;"
-                  "box-shadow:0 2px 8px rgba(0,0,0,.08)}label{display:block;margin:8px 0 6px;font-weight:600}"
-                  "input{width:100%;padding:10px;margin:4px 0 12px;border:1px solid #ccc;border-radius:6px;"
-                  "box-sizing:border-box}input[type=submit]{background:#82453C;color:#fff;border:none;font-size:16px}"
-                  ".info{background:#fff4ef;border:1px solid #82453C;padding:10px;border-radius:6px;margin-bottom:12px}"
+                  "body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:#ffe9e0;color:#47241d}"
+                  ".wrap{max-width:440px;margin:4vh auto;padding:24px;background:#fff;border-radius:16px;"
+                  "box-shadow:0 10px 25px rgba(130,69,60,.12)}h2{margin:0 0 4px}p.sub{margin:0 0 18px;color:#82453c}"
+                  "label{display:block;margin:14px 0 6px;font-weight:600}"
+                  "select,input{width:100%;padding:12px;border:1px solid #e0c6bd;border-radius:10px;font-size:16px;"
+                  "box-sizing:border-box;background:#fff;color:inherit}"
+                  "button{width:100%;margin-top:20px;padding:14px;border:none;border-radius:10px;background:#47241d;"
+                  "color:#fff;font-size:16px;font-weight:600}a{color:#82453c}"
+                  ".info{background:#fff4ef;border:1px solid #e0c6bd;padding:10px 12px;border-radius:10px;margin:12px 0;"
+                  "font-size:14px}.error{border-color:#ff4757;color:#c0392b}.hint{font-size:13px;color:#82453c}"
                   "</style></head><body><div class=\"wrap\">");
   page += body;
   page += F("</div></body></html>");
@@ -65,17 +112,40 @@ void sendPage(int status, const String &body) {
   server->send(status, "text/html; charset=utf-8", page);
 }
 
+String networkOptions() {
+  String options;
+  for (const ScannedNetwork &network : networks) {
+    const String name = htmlEscape(network.ssid);
+    options += "<option value=\"" + name + "\">" + name + "  " + signalBars(network.rssi) +
+               (network.open ? "  (ouvert)" : "") + "</option>";
+  }
+  options += "<option value=\"" + String(MANUAL_ENTRY) + "\">Autre réseau (le saisir)…</option>";
+  return options;
+}
+
 void sendForm(const String &error = "") {
-  String body = F("<h2>🔧 Connexion Wi-Fi</h2>");
-  if (error.length()) body += "<div class=\"info\">" + htmlEscape(error) + "</div>";
-  body += F("<div class=\"info\">Wi-Fi 2,4 GHz uniquement · mot de passe de 8 à 63 caractères</div>"
-            "<form method=\"POST\" action=\"/auth\">"
-            "<label for=\"ssid\">Nom du Wi-Fi (SSID)</label>"
-            "<input id=\"ssid\" name=\"ssid\" maxlength=\"32\" required autofocus autocomplete=\"off\">"
+  String body = F("<h2>📷 Connecter la caméra</h2><p class=\"sub\">Choisissez le Wi-Fi de la maison.</p>");
+  if (error.length()) body += "<div class=\"info error\">" + htmlEscape(error) + "</div>";
+  body += F("<form method=\"POST\" action=\"/auth\">"
+            "<label for=\"ssid\">Réseau Wi-Fi</label><select id=\"ssid\" name=\"ssid\">");
+  body += networkOptions();
+  body += F("</select>"
+            "<label for=\"ssid_manual\">…ou nom du réseau (s'il n'apparaît pas)</label>"
+            "<input id=\"ssid_manual\" name=\"ssid_manual\" maxlength=\"32\" autocomplete=\"off\" "
+            "autocapitalize=\"none\" placeholder=\"Facultatif\">"
             "<label for=\"pass\">Mot de passe du Wi-Fi</label>"
-            "<input id=\"pass\" name=\"pass\" type=\"password\" maxlength=\"63\">"
-            "<input type=\"submit\" value=\"Enregistrer et redémarrer\"></form>");
+            "<input id=\"pass\" name=\"pass\" type=\"password\" maxlength=\"63\" autocomplete=\"off\">"
+            "<p class=\"hint\">Il est souvent écrit sous la box. Les réseaux 5 GHz n'apparaissent pas : "
+            "c'est normal.</p>"
+            "<button type=\"submit\">Connecter la caméra</button></form>"
+            "<p class=\"hint\"><a href=\"/rescan\">↻ Actualiser la liste des réseaux</a></p>");
   sendPage(error.length() ? 400 : 200, body);
+}
+
+void handleRescan() {
+  scanNetworks();
+  server->sendHeader("Location", "/auth");
+  server->send(303);
 }
 
 void handleAuth() {
@@ -84,7 +154,9 @@ void handleAuth() {
     return;
   }
 
-  const String ssid = server->arg("ssid");
+  const String manualSsid = server->arg("ssid_manual");
+  const String chosenSsid = server->arg("ssid");
+  const String ssid = manualSsid.length() || chosenSsid == MANUAL_ENTRY ? manualSsid : chosenSsid;
   const String password = server->arg("pass");
   if (!isValidSsid(ssid)) {
     sendForm("Nom de Wi-Fi invalide (1 à 32 caractères).");
@@ -96,8 +168,9 @@ void handleAuth() {
   }
 
   saveWiFi(ssid, password);
-  sendPage(200, "<h3>✅ Wi-Fi enregistré</h3><p>La caméra redémarre et se connecte à <strong>" + htmlEscape(ssid) +
-                    "</strong>.</p>");
+  sendPage(200, "<h2>✅ C'est enregistré</h2><p>La caméra redémarre et se connecte à <strong>" + htmlEscape(ssid) +
+                    "</strong>.</p><p class=\"hint\">Votre téléphone va revenir tout seul sur votre Wi-Fi. "
+                    "Dans une minute, la caméra apparaîtra « En ligne » dans l'application MyCam.</p>");
   delay(1000);
   ESP.restart();
 }
@@ -134,15 +207,28 @@ bool loadSavedWiFi(String &outSsid, String &outPassword) {
   return outSsid.length() > 0;
 }
 
+String configApName() {
+  String mac = WiFi.macAddress();
+  mac.replace(":", "");
+  return "ESP32-CAM-" + mac.substring(mac.length() - 6);
+}
+
 void startConfigAP() {
   if (portalRunning) return;
 
-  String mac = WiFi.macAddress();
-  mac.replace(":", "");
-  const String apName = "ESP32-CAM-" + mac.substring(mac.length() - 6);
+  const DeviceIdentity &identity = Identity::get();
+  if (!identity.isProvisioned()) {
+    // Jamais de point d'accès ouvert : sans mot de passe propre, pas de portail.
+    LOGF("Portail désactivé : caméra non préparée");
+    return;
+  }
 
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(apName.c_str(), AP_PASSWORD);  // mot de passe propre à cette caméra (audit H6, L3)
+  // Liste des réseaux d'abord (en mode station), puis point d'accès + station pour pouvoir rescanner.
+  WiFi.mode(WIFI_STA);
+  scanNetworks();
+  const String apName = configApName();
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(apName.c_str(), identity.apPassword.c_str());  // mot de passe propre à cette caméra
   delay(500);
   LOGF("Portail de configuration démarré : %s", apName.c_str());
 
@@ -152,6 +238,7 @@ void startConfigAP() {
   server = new WebServer(80);
   server->on("/", HTTP_ANY, redirectToForm);
   server->on("/auth", HTTP_ANY, handleAuth);
+  server->on("/rescan", HTTP_GET, handleRescan);
   server->on("/generate_204", HTTP_ANY, redirectToForm);        // Android
   server->on("/hotspot-detect.html", HTTP_ANY, redirectToForm); // Apple
   server->on("/fwlink", HTTP_ANY, redirectToForm);              // Windows

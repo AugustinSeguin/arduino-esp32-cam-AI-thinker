@@ -19,11 +19,9 @@ PlatformIO (ou IDE Arduino) · FreeRTOS.
 
 ```bash
 git switch develop
-# 1. Générer config.h (identité + secret de la caméra) depuis l'API de production :
-ssh ovh 'cd /var/www/mycam-api && npm run -s device:provision -- --api-url https://api.mycam.cleanascode.fr' \
-  > CameraWebServer/config.h        # l'étiquette s'affiche dans le terminal
-# 2. Compiler et flasher :
-cd ../iot && pio run -t upload && pio device monitor
+pio run -t upload && pio device monitor          # même firmware pour toutes les caméras
+# puis écrire l'identité et le Wi-Fi de la caméra : voir docs/DEPLOIEMENT.md
+python3 tools/prepare_camera.py --identity camera.json --port /dev/ttyUSB0 --wifi-ssid "MaBox"
 ```
 
 ## Documentation

@@ -5,7 +5,7 @@
 // mouvement) tourne dans sa propre tâche, avec ou sans Internet.
 //
 // Architecture et débogage : docs/ARCHITECTURE.md et docs/DEVELOPPEMENT.md.
-// Réglages communs : settings.h. Identité de la caméra : config.h (généré, non commité).
+// Réglages communs : settings.h. Identité et Wi-Fi de la caméra : NVS (tools/prepare_camera.py).
 
 #include <WiFi.h>
 #include <esp_sntp.h>
@@ -13,15 +13,11 @@
 
 #include "app_camera.h"
 #include "app_device_client.h"
+#include "app_identity.h"
 #include "app_log.h"
 #include "app_surveillance.h"
 #include "app_wifi_portal.h"
-#include "config.h"
 #include "settings.h"
-
-#if !defined(DEVICE_ID) || !defined(DEVICE_SECRET) || !defined(API_HOST) || !defined(AP_PASSWORD)
-#error "config.h incomplet : régénère-le avec npm run device:provision (voir docs/DEVELOPPEMENT.md)"
-#endif
 
 void startCameraServer();  // app_httpd.cpp (vide si ENABLE_LOCAL_HTTP vaut 0)
 
@@ -48,11 +44,7 @@ static void startTimeSync() {
 
 static bool connectToHomeWiFi() {
   String ssid, password;
-  if (!loadSavedWiFi(ssid, password)) {
-    ssid = WIFI_SSID;
-    password = WIFI_PASSWORD;
-  }
-  if (ssid.isEmpty()) return false;
+  if (!loadSavedWiFi(ssid, password)) return false;
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
@@ -74,6 +66,7 @@ void setup() {
   Serial.setDebugOutput(true);
 #endif
   LOGF("MyCam firmware %s", FIRMWARE_VERSION);
+  Identity::load();
 
   if (!cameraInit()) {
     LOGF("Caméra introuvable, redémarrage dans 10 s");

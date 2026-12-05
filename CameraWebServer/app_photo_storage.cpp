@@ -12,7 +12,7 @@
 #endif
 
 #include "app_log.h"
-#include "config.h"
+#include "app_identity.h"
 #include "settings.h"
 
 namespace PhotoStorage {
@@ -81,14 +81,15 @@ String uniquePath(const char *extension) {
 
 #if ENCRYPT_SD_PHOTOS
 // Format : "MCE1" | IV (12 octets) | données chiffrées | tag GCM (16 octets)
-// Clé : SHA-256("mycam-sd-v1" || DEVICE_SECRET)
+// Clé : SHA-256("mycam-sd-v1" || secret de la caméra)
 void derivePhotoKey(uint8_t key[32]) {
   static const char label[] = "mycam-sd-v1";
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
   mbedtls_sha256_update(&sha, (const uint8_t *)label, strlen(label));
-  mbedtls_sha256_update(&sha, (const uint8_t *)DEVICE_SECRET, strlen(DEVICE_SECRET));
+  const String &secret = Identity::get().deviceSecret;
+  mbedtls_sha256_update(&sha, (const uint8_t *)secret.c_str(), secret.length());
   mbedtls_sha256_finish(&sha, key);
   mbedtls_sha256_free(&sha);
 }

@@ -6,7 +6,7 @@ Ce document décrit **ce qui est réellement implémenté** dans le code (l'anci
 
 | Sujet | Mise en œuvre | Fichier |
 |-------|---------------|---------|
-| Identité de la caméra | `DEVICE_ID` + `DEVICE_SECRET` propres à chaque caméra, générés par l'API. Seul un HMAC du secret est stocké en base. Révocable. | `config.h` (généré, non commité) |
+| Identité de la caméra | `DEVICE_ID` + `DEVICE_SECRET` propres à chaque caméra, générés par l'API (seul un HMAC du secret est stocké en base), écrits dans la NVS de la caméra par `tools/prepare_camera.py`. Révocable. | `app_identity.cpp` |
 | Connexion à l'API | WebSocket **sortant** chiffré (`wss://API_HOST/devices/connect`), en-tête `Authorization: Device <id>:<secret>`. Plus d'IP déclarée, plus de serveur exposé. | `app_device_client.cpp` |
 | TLS | Certificat du serveur vérifié avec les autorités racines Let's Encrypt (ISRG X1/X2) embarquées. Plus de `setInsecure()`. Connexion ouverte seulement après synchro NTP (dates de validité). | `app_device_client.cpp`, `app_ota.cpp` |
 | Direct vidéo | Envoyé uniquement quand l'API le demande (`stream:start`), c'est-à-dire quand un utilisateur **autorisé** regarde. | `app_device_client.cpp` |
@@ -19,19 +19,14 @@ Ce document décrit **ce qui est réellement implémenté** dans le code (l'anci
 
 ## Provisionner une caméra
 
-Sur le VPS (ou toute machine qui accède à la base de l'API) :
-
-```bash
-cd mycam-api
-npm run -s device:provision -- --api-url https://api.mycam.cleanascode.fr > config.h
-```
-
-- `config.h` (stdout) → copier dans `iot/CameraWebServer/config.h`, **ne jamais le commiter** ;
-- l'étiquette (stderr) → mot de passe du Wi-Fi de configuration + code d'appairage, à imprimer et à coller sous la caméra. Ces valeurs ne sont affichées qu'une fois.
-
-Puis flasher avec l'option **Erase All Flash Before Sketch Upload** (pour effacer les anciens identifiants).
+Voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : `device:provision` (API) produit l'identité en JSON,
+`tools/prepare_camera.py` l'écrit dans la NVS de la caméra avec le Wi-Fi du foyer et imprime l'étiquette.
+Rien de secret n'est compilé dans le firmware ; le fichier JSON est à supprimer après usage.
 
 Caméra perdue, volée ou donnée : `npm run device:revoke -- --device-id <uuid>`.
+
+Sans identité en NVS, la caméra n'ouvre **aucun** point d'accès (jamais de portail sans mot de passe)
+et ne contacte pas l'API.
 
 ## Compilation
 

@@ -6,7 +6,7 @@
 #include <mbedtls/sha256.h>
 
 #include "app_log.h"
-#include "config.h"
+#include "root_ca.h"
 #include "settings.h"
 
 namespace Ota {

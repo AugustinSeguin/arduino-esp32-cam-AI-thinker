@@ -4,7 +4,7 @@
 // exclusivement par la connexion WSS sortante vers l'API (app_device_client).
 // S'il est activé : authentification par le secret de la caméra comparé en temps constant
 // (audit L1), plus d'en-tête CORS « * », un seul flux simultané.
-#include "config.h"
+#include "app_identity.h"
 #include "settings.h"
 
 #if ENABLE_LOCAL_HTTP
@@ -25,7 +25,7 @@ static volatile bool s_streamBusy = false;
 static bool isAuthorized(httpd_req_t *req) {
   char secret[96] = {0};
   const bool ok = httpd_req_get_hdr_value_str(req, "X-Device-Secret", secret, sizeof(secret)) == ESP_OK &&
-                  constantTimeEquals(secret, DEVICE_SECRET);
+                  constantTimeEquals(secret, Identity::get().deviceSecret.c_str());
   memset(secret, 0, sizeof(secret));
   if (!ok) {
     httpd_resp_set_status(req, "401 Unauthorized");

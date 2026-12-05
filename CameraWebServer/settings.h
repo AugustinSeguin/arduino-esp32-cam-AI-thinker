@@ -2,18 +2,25 @@
 #define SETTINGS_H
 
 // Réglages COMMUNS à toutes les caméras (versionnés).
-// Ce qui est propre à UNE caméra (identité, secrets, mot de passe d'AP) est dans config.h,
-// généré par `npm run device:provision` côté API et jamais commité.
+// Ce qui est propre à UNE caméra (identité, secret, mot de passe d'AP, Wi-Fi du foyer) est dans
+// sa NVS, écrit par tools/prepare_camera.py : le même firmware sert à toutes les caméras.
 
-#define FIRMWARE_VERSION "2.1.0"
+#define FIRMWARE_VERSION "2.2.0"
 
 // --- Débogage -----------------------------------------------------------------
+// Les trois options ci-dessous peuvent aussi être forcées à la compilation (-DDEBUG_MODE=1…).
 // 1 = journaux sur le port série (115200 bauds). Toujours 0 pour une caméra livrée.
+#ifndef DEBUG_MODE
 #define DEBUG_MODE 0
+#endif
 // 1 = serveur HTTP local /stream et /capture (en-tête X-Device-Secret). 0 en production.
+#ifndef ENABLE_LOCAL_HTTP
 #define ENABLE_LOCAL_HTTP 0
+#endif
 
 // --- Connexion à l'API ----------------------------------------------------------
+#define DEFAULT_API_HOST "api.mycam.cleanascode.fr"  // remplaçable par caméra (clé NVS api_host)
+#define DEFAULT_API_PORT 443
 #define API_DEVICE_PATH "/devices/connect"
 #define API_RECONNECT_INTERVAL_MS 5000UL
 #define API_HEARTBEAT_INTERVAL_MS 60000UL
@@ -29,7 +36,9 @@
 #define SAVE_INTERVAL_SECONDS 5
 #define SD_STORAGE_LIMIT_BYTES (6ULL * 1024ULL * 1024ULL * 1024ULL)
 // 1 = photos chiffrées (AES-256-GCM), lisibles avec tools/decrypt_photos.py
+#ifndef ENCRYPT_SD_PHOTOS
 #define ENCRYPT_SD_PHOTOS 0
+#endif
 
 // --- Détection de mouvement -------------------------------------------------------
 #define MOTION_NOTIFY_COOLDOWN_MS 10000UL

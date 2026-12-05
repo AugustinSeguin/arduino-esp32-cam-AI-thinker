@@ -30,12 +30,14 @@ pio run -t erase                 # effacer toute la flash (Wi-Fi enregistré com
 ## Configuration
 
 1. `settings.h` : réglages communs (versionné). Pour déboguer : `#define DEBUG_MODE 1`.
-2. `config.h` : identité de la caméra (non versionné). Pour développer :
-   - contre l'**API locale** : `cd ../back && npm run -s dev:device:provision -- --api-url https://<ton-hôte> --ca-file <pem> > ../iot/CameraWebServer/config.h`
-     (l'ESP32 exige TLS : exposer l'API locale en https, ex. tunnel `cloudflared`/`ngrok`, et passer son hôte) ;
-   - contre l'**API de production** : commande `ssh ovh …` du README (crée une vraie caméra en base).
+2. Identité de la caméra : écrite dans la NVS par `tools/prepare_camera.py` (voir `docs/DEPLOIEMENT.md`). Pour développer :
+   - contre l'**API locale** : `npm run -s dev:device:provision -- --api-url https://<ton-hôte> > camera.json` côté API,
+     puis `prepare_camera.py --identity camera.json …` (l'ESP32 exige TLS : exposer l'API locale en https,
+     ex. tunnel `cloudflared`/`ngrok`) ;
+   - contre l'**API de production** : procédure de `docs/DEPLOIEMENT.md`.
 
-Sans `config.h` valide, la compilation s'arrête avec `config.h incomplet`.
+Sans identité en NVS, la caméra démarre mais n'ouvre pas de portail et ne contacte pas l'API
+(message `Caméra non préparée`). Lire la NVS : `python -m esptool --port /dev/ttyUSB0 read-flash 0x9000 0x5000 nvs.bin`.
 
 ## Déboguer
 
@@ -47,7 +49,7 @@ Sans `config.h` valide, la compilation s'arrête avec `config.h incomplet`.
 |---------|---------------|
 | `Init caméra échouée (XCLK=…)` | nappe du capteur mal enfichée, ou mauvaise carte dans `board_config.h` |
 | `Wi-Fi indisponible : portail de configuration` | aucun Wi-Fi enregistré ou connexion impossible en 30 s |
-| `Portail de configuration démarré : ESP32-CAM-XXXXXX` | se connecter à ce réseau avec `AP_PASSWORD`, puis http://192.168.4.1 |
+| `Portail de configuration démarré : ESP32-CAM-XXXXXX` | se connecter à ce réseau (mot de passe de l'étiquette ou QR code), puis http://192.168.4.1 |
 | `Carte SD montée, N octets de photos` | carte détectée |
 | `API connectée` / `API déconnectée` | état de la connexion WSS |
 | `OTA rejetée : …` | URL invalide, image incomplète ou empreinte différente |
@@ -57,7 +59,7 @@ Aucun secret ni SSID n'est jamais affiché, même en debug.
 ### Côté API
 
 Les logs de l'API montrent les connexions (`Caméra connectée`, `Connexion device refusée`). Refus systématique :
-`config.h` d'une autre base (dev/prod), caméra révoquée, ou `DEVICE_HMAC_KEY` changée depuis le provisioning.
+identité provisionnée sur une autre base (dev/prod), caméra révoquée, ou `DEVICE_HMAC_KEY` changée depuis le provisioning.
 
 ### Problèmes fréquents
 
@@ -78,6 +80,6 @@ Les logs de l'API montrent les connexions (`Caméra connectée`, `Connexion devi
 
 - Un module = `app_<nom>.h` (interface commentée) + `app_<nom>.cpp` ; état interne dans un `namespace` anonyme.
 - Pas de `namespace` ni de fonction non `static` dans le `.ino` (préprocesseur Arduino).
-- Constantes réglables → `settings.h` ; secrets → `config.h` uniquement.
+- Constantes réglables → `settings.h` ; identité et secrets → NVS uniquement (jamais dans le code).
 - Format : `.clang-format` (style Google, 120 colonnes).
 - Protocole avec l'API : toute modification se fait aussi dans `mycam-api` (`docs/PROTOCOLE_DEVICE.md`).

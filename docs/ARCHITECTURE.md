@@ -33,7 +33,7 @@ flowchart LR
 |---------|----------------|
 | `CameraWebServer.ino` | séquence de démarrage, boucle principale (connexion API) |
 | `settings.h` | réglages **communs** à toutes les caméras (versionné) |
-| `config.h` | identité et secrets **d'une** caméra (généré par l'API, jamais commité) |
+| `root_ca.h` | autorités racines Let's Encrypt (publiques) pour vérifier le TLS |
 | `board_config.h`, `camera_pins.h` | choix de la carte et brochage (fichiers Espressif) |
 | `app_camera` | initialisation du capteur ; `cameraWithFrame()` : capture sous verrou (direct et SD ne se gênent pas) |
 | `app_device_client` | client WebSocket TLS : authentification, commandes `stream:start/stop/ota`, envoi des images, alertes, heartbeat |
@@ -41,7 +41,8 @@ flowchart LR
 | `app_surveillance` | tâche de fond : analyse d'une image / 500 ms, photo périodique, photo + alerte sur mouvement |
 | `app_motion_detector` | `MotionDetector::update()` : compare deux JPEG successifs |
 | `app_photo_storage` | montage SD, nommage horodaté, purge des plus anciennes, chiffrement AES-GCM optionnel |
-| `app_wifi_portal` | Wi-Fi enregistré (NVS), point d'accès + portail captif de configuration |
+| `app_identity` | identité de la caméra lue dans la NVS (`Identity::load/get`) |
+| `app_wifi_portal` | Wi-Fi enregistré (NVS), point d'accès + portail captif avec liste des réseaux visibles |
 | `app_security` | comparaison en temps constant, échappement HTML |
 | `app_log.h` | macro `LOGF` (active seulement si `DEBUG_MODE 1`) |
 | `app_httpd.cpp` | serveur HTTP local de debug (compilé seulement si `ENABLE_LOCAL_HTTP 1`) |
@@ -85,8 +86,8 @@ La surveillance locale démarre dans tous les cas (même sans Internet ni heure 
 | Fichier | Contenu | Versionné |
 |---------|---------|-----------|
 | `settings.h` | version, debug, intervalles, seuils de mouvement, limite SD, options | oui |
-| `config.h` | `DEVICE_ID`, `DEVICE_SECRET`, `API_HOST/PORT`, `AP_PASSWORD`, autorités racines | **non** (`.gitignore`) |
-| `config.example.h` | modèle de `config.h` | oui |
+| NVS `mycam` | `device_id`, `device_secret`, `ap_password`, `api_host`, `api_port` (écrits par `tools/prepare_camera.py`) | **non** : propre à la caméra |
+| NVS `wifi_cfg` | `ssid`, `pass` du foyer (préparation ou portail) | **non** |
 
 ## Stockage
 
