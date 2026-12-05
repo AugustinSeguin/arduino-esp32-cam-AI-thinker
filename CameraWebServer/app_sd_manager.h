@@ -2,18 +2,13 @@
 #define APP_SD_MANAGER_H
 
 #include <stdint.h>
+#include <time.h>
 
-// Start a background task that captures and saves images to SD card
-// every intervalSeconds seconds, with motion detection
-void startImageSaverTask(uint32_t intervalSeconds = 2);
+typedef void (*MotionCallback)(time_t timestamp);
 
-// Stop the background task (if running)
-void stopImageSaverTask();
+// Démarre la tâche de fond : photo toutes les `intervalSeconds` secondes, photo
+// supplémentaire et appel de `onMotion` en cas de mouvement. Fonctionne aussi sans
+// heure réseau (fichiers nommés par durée de fonctionnement).
+void startImageSaverTask(uint32_t intervalSeconds, MotionCallback onMotion);
 
-// Initialize SD subsystem (returns true if mounted)
-bool sdInit();
-
-// Remove all saved images from the SD (folder /photos)
-void clearSavedImages();
-
-#endif // APP_SD_MANAGER_H
+#endif  // APP_SD_MANAGER_H

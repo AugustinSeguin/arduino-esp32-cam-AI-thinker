@@ -1,14 +1,3 @@
-#ifndef APP_API_CLIENT_H
-#define APP_API_CLIENT_H
-
-#include <stdint.h>
-
-
-// Send a motion notification POST to the configured server API
-// Requires WiFi connection and valid SERVER_API_URL, API_KEY, CAMERA_KEY
-void notifyMotionToServer(const char* cameraKey);
-
-// Heartbeat: update camera IP on backend
-void updateCameraHeartbeatToServer();
-
-#endif // APP_API_CLIENT_H
+// OBSOLÈTE — à supprimer du dépôt (git rm).
+// Remplacé par app_device_client.* : connexion WSS authentifiée par caméra.
+// L'ancien client HTTP (secret partagé, TLS non vérifié, fuite mémoire) est retiré (audit C4, H4).

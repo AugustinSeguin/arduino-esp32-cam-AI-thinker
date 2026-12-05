@@ -1,142 +1,81 @@
-# 🔐 Configuration de Sécurité ESP32-CAM
+# 🔐 Sécurité du firmware MyCam
 
-## Mesures de sécurité implémentées
+Ce document décrit **ce qui est réellement implémenté** dans le code (l'ancienne version annonçait des protections absentes — audit H6).
 
-### ✅ 1. Point d'Accès WiFi Protégé
+## Modèle de sécurité
 
-- **Mot de passe WPA2** : `ESP32CAM2025`
-- Connexion sécurisée au réseau "ESP32-CAM-XXXXXX"
-- Configuration dans `config.h` : `#define AP_PASSWORD`
+| Sujet | Mise en œuvre | Fichier |
+|-------|---------------|---------|
+| Identité de la caméra | `DEVICE_ID` + `DEVICE_SECRET` propres à chaque caméra, générés par l'API. Seul un HMAC du secret est stocké en base. Révocable. | `config.h` (généré) |
+| Connexion à l'API | WebSocket **sortant** chiffré (`wss://API_HOST/devices/connect`), en-tête `Authorization: Device <id>:<secret>`. Plus d'IP déclarée, plus de serveur exposé. | `app_device_client.cpp` |
+| TLS | Certificat du serveur vérifié avec les autorités racines Let's Encrypt (ISRG X1/X2) embarquées. Plus de `setInsecure()`. Connexion ouverte seulement après synchro NTP (dates de validité). | `app_device_client.cpp`, `app_ota.cpp` |
+| Direct vidéo | Envoyé uniquement quand l'API le demande (`stream:start`), c'est-à-dire quand un utilisateur **autorisé** regarde. | `app_device_client.cpp` |
+| Portail Wi-Fi | AP WPA2 avec un mot de passe **propre à chaque caméra** (étiquette). Saisie validée, sortie HTML échappée. Plus de page d'inscription. Redémarrage automatique après `AP_TIMEOUT_MS` si un Wi-Fi est déjà enregistré (coupure de la box). | `app_start_ap_mode.cpp` |
+| Identifiants Wi-Fi | NVS (`Preferences`). L'ancien « chiffrement » AES-ECB à clé codée en dur a été retiré : il n'apportait aucune protection. La vraie protection est le chiffrement flash + NVS ci-dessous. | `app_start_ap_mode.cpp` |
+| Photos SD | Option `ENCRYPT_SD_PHOTOS 1` : AES-256-GCM, clé dérivée du secret de la caméra. Lecture avec `tools/decrypt_photos.py`. | `app_sd_manager.cpp` |
+| Mises à jour | OTA HTTPS déclenchée par l'administrateur via l'API, URL limitée à `FIRMWARE_BASE_URL`, empreinte SHA-256 vérifiée avant activation. | `app_ota.cpp` |
+| Serveur HTTP local | Désactivé (`ENABLE_LOCAL_HTTP 0`). Si activé pour du debug : secret comparé en temps constant, pas de CORS. | `app_httpd.cpp` |
+| Journaux | Port série muet si `DEBUG_MODE 0`. Aucun secret ni SSID n'est journalisé. | `app_log.h` |
 
-### ✅ 2. Chiffrement des Credentials (AES-128)
+## Provisionner une caméra
 
-- Les credentials WiFi sont **chiffrés avec AES-128** avant stockage
-- Utilisation de `mbedtls` pour le chiffrement/déchiffrement
-- Clé de chiffrement configurable dans `config.h` : `#define AES_KEY`
-- **⚠️ Important** : Changez la clé AES par défaut en production!
+Sur le VPS (ou toute machine qui accède à la base de l'API) :
 
-### ✅ 3. Authentification du Portail Web
-
-- **Mot de passe obligatoire** : `admin123` (par défaut)
-- Configuration dans `config.h` : `#define PORTAL_PASSWORD`
-- Protection contre les accès non autorisés au portail de configuration
-
-### ✅ 4. Protection CSRF (Cross-Site Request Forgery)
-
-- Token CSRF généré aléatoirement à chaque session
-- Validation du token pour chaque soumission de formulaire
-- Empêche les attaques par formulaire malveillant
-
-### ✅ 5. Rate Limiting
-
-- **Maximum 3 tentatives de connexion**
-- Blocage de 60 secondes après 3 échecs
-- Protection contre les attaques par force brute
-
-### ✅ 6. Validation Stricte des Entrées
-
-- **SSID** : 1-32 caractères ASCII imprimables
-- **Mot de passe WiFi** : 8-63 caractères (norme WPA2)
-- Validation côté serveur avant sauvegarde
-- Protection contre les injections et buffer overflow
-
-### ✅ 7. Logs Conditionnels
-
-- Flag `DEBUG_MODE` dans `config.h`
-- Mettre à `false` en production pour désactiver les logs
-- Réduit l'exposition d'informations sensibles
-
-### ✅ 8. Captive Portal Sécurisé
-
-- Redirection automatique vers la page de login
-- Compatible avec Android, iOS, Windows
-- DNS captif pour forcer l'ouverture du navigateur
-
-## Configuration Recommandée
-
-### 🔧 Avant le déploiement en production
-
-1. **Modifier les mots de passe** dans `config.h` :
-
-```cpp
-#define AP_PASSWORD "VotreMotDePasseWiFi2025!"  // Min 8 caractères
-#define PORTAL_PASSWORD "VotreMotDePassePortail!"
-#define AES_KEY "VotreCleAES16chr"  // EXACTEMENT 16 caractères
+```bash
+cd mycam-api
+npm run -s device:provision -- --api-url https://api.mycam.cleanascode.fr > config.h
 ```
 
-2. **Désactiver le mode debug** :
+- `config.h` (stdout) → copier dans `iot/CameraWebServer/config.h`, **ne jamais le commiter** ;
+- l'étiquette (stderr) → mot de passe du Wi-Fi de configuration + code d'appairage, à imprimer et à coller sous la caméra. Ces valeurs ne sont affichées qu'une fois.
 
-```cpp
-#define DEBUG_MODE false
+Puis flasher avec l'option **Erase All Flash Before Sketch Upload** (pour effacer les anciens identifiants).
+
+Caméra perdue, volée ou donnée : `npm run device:revoke -- --device-id <uuid>`.
+
+## Compilation
+
+- Carte : **AI Thinker ESP32-CAM**, core Arduino-ESP32 **3.x**
+- Partition : **Minimal SPIFFS (1.9MB APP with OTA)** — obligatoire pour l'OTA
+- Bibliothèques : `ArduinoJson` ≥ 7, `WebSockets` (Markus Sattler / links2004) ≥ 2.6
+- PSRAM : Enabled
+
+## Mise à jour OTA
+
+1. Compiler (`Croquis > Exporter les binaires compilés`), calculer l'empreinte : `sha256sum CameraWebServer.ino.bin`
+2. Déposer le `.bin` sous `FIRMWARE_BASE_URL` (ex. dossier servi par Nginx).
+3. Connecté en administrateur : `POST /admin/cameras/<id>/ota` avec `{ "url": "...", "sha256": "..." }`.
+
+## Durcissement matériel (audit M3, M4) — à faire avant distribution
+
+Sans chiffrement de la flash, quiconque a la caméra en main peut lire `DEVICE_SECRET` et le Wi-Fi de la famille via le port série. Deux protections matérielles de l'ESP32 règlent ce point :
+
+- **Flash Encryption** (mode *Release*) : contenu de la flash illisible hors de la puce ; active aussi le chiffrement NVS.
+- **Secure Boot V2** : seul un firmware signé par ta clé peut démarrer (OTA comprises).
+
+⚠️ Ces options gravent des eFuses : **irréversible**. Une erreur rend la carte inutilisable. Tester d'abord sur une carte sacrifiée.
+
+Le core Arduino précompilé n'active pas ces options : il faut compiler via ESP-IDF (Arduino en composant) ou PlatformIO avec un `sdkconfig.defaults` :
+
+```ini
+CONFIG_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_V2_ENABLED=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="secure_boot_signing_key.pem"
+CONFIG_SECURE_FLASH_ENC_ENABLED=y
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
 ```
 
-3. **Utiliser des mots de passe forts** :
+Générer la clé de signature (à conserver hors du dépôt, sauvegardée) :
 
-- AP_PASSWORD : Minimum 12 caractères, mélange lettres/chiffres/symboles
-- PORTAL_PASSWORD : Minimum 12 caractères
-- AES_KEY : 16 caractères aléatoires
+```bash
+espsecure.py generate_signing_key --version 2 secure_boot_signing_key.pem
+```
 
-## Utilisation
+Documentation Espressif : *Security > Flash Encryption* et *Security > Secure Boot V2*.
 
-### Première connexion
+## Limites connues
 
-1. **Connectez-vous au WiFi** :
-
-   - Réseau : `ESP32-CAM-XXXXXX` (XXXXXX = 6 derniers caractères du MAC)
-   - Mot de passe : `ESP32CAM2025` (par défaut)
-
-2. **Captive Portal** :
-
-   - Votre navigateur devrait s'ouvrir automatiquement
-   - Sinon, allez sur `http://192.168.4.1`
-
-3. **Authentification** :
-
-   - Entrez le mot de passe du portail : `admin123` (par défaut)
-
-4. **Configuration WiFi** :
-
-   - SSID : Nom de votre réseau WiFi
-   - Mot de passe : Mot de passe de votre réseau (min 8 caractères)
-   - Cliquez sur "Sauvegarder et Redémarrer"
-
-5. **Redémarrage** :
-   - L'ESP32-CAM va redémarrer et se connecter à votre réseau
-
-## Sécurité Avancée (TODO)
-
-Les mesures suivantes peuvent être ajoutées pour renforcer encore la sécurité :
-
-- [ ] HTTPS avec certificat auto-signé (WebServerSecure)
-- [ ] Rotation automatique de l'API Key
-- [ ] Authentification à deux facteurs (2FA)
-- [ ] Liste blanche d'adresses MAC
-- [ ] Chiffrement de bout en bout pour le stream vidéo
-- [ ] Mise à jour OTA sécurisée avec signature
-- [ ] Journalisation des événements de sécurité
-
-## Avertissements
-
-⚠️ **WiFi 4 (802.11n)** :
-
-- Vulnérable aux attaques KRACK sur WPA2
-- Pas de support WPA3 sur l'ESP32 classique
-- Limité aux réseaux 2.4GHz
-
-⚠️ **HTTP vs HTTPS** :
-
-- Le portail utilise HTTP (non chiffré)
-- Pour HTTPS, il faut utiliser `WebServerSecure` (plus de ressources)
-
-⚠️ **Chiffrement AES** :
-
-- AES-128 ECB mode (simple mais moins sécurisé que CBC/GCM)
-- Pour une sécurité renforcée, utiliser AES-256 en mode CBC avec IV
-
-## Support
-
-Pour toute question de sécurité, contactez : **Augustin SEGUIN**
-
----
-
-**Dernière mise à jour** : 30 décembre 2025
+- Wi-Fi 2,4 GHz / WPA2 uniquement (pas de WPA3 sur l'ESP32 classique).
+- Le portail de configuration est en HTTP : il n'est accessible que sur l'AP WPA2 de la caméra, protégé par son mot de passe propre.
