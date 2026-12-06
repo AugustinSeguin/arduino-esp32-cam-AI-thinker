@@ -41,8 +41,12 @@ Chez le proche : il branche la caméra, elle se connecte à sa box, elle est « 
 Omettre `--wifi-ssid` (et `--assigned` si tu ne l'as pas associée). Au premier démarrage la caméra ouvre
 son portail ; l'étiquette porte deux QR codes :
 
-1. **Configurer le Wi-Fi** : scanné avec l'appareil photo du téléphone, il rejoint le réseau de la caméra ;
-   la page s'ouvre seule et propose la liste des Wi-Fi visibles : choisir le sien, taper le mot de passe.
+1. **Configurer le Wi-Fi** : scanné avec l'appareil photo du téléphone, il rejoint le réseau de la caméra
+   (mot de passe propre à chaque caméra) ; la page s'ouvre seule et propose la liste des Wi-Fi visibles :
+   choisir le sien, taper le mot de passe (case « Afficher le mot de passe »).
+   **La caméra teste la connexion avant d'enregistrer** : la page affiche « Caméra connectée », ou
+   « Mot de passe incorrect » / « Réseau introuvable » avec le formulaire pour corriger sur place. Rien n'est
+   enregistré tant que la connexion n'a pas réussi ; la caméra redémarre 8 s après le succès.
 2. **Ajouter dans l'appli** : ouvre `https://mycam…/add-camera?code=…`, le code est déjà rempli.
 
 C'est aussi le plan B quand la box ou son mot de passe change : débrancher/rebrancher la caméra ; si elle

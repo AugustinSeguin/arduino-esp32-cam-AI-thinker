@@ -5,7 +5,7 @@
 // Ce qui est propre à UNE caméra (identité, secret, mot de passe d'AP, Wi-Fi du foyer) est dans
 // sa NVS, écrit par tools/prepare_camera.py : le même firmware sert à toutes les caméras.
 
-#define FIRMWARE_VERSION "2.2.0"
+#define FIRMWARE_VERSION "2.3.0"
 
 // --- Débogage -----------------------------------------------------------------
 // Les trois options ci-dessous peuvent aussi être forcées à la compilation (-DDEBUG_MODE=1…).

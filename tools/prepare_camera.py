@@ -143,22 +143,37 @@ def render_label(identity: Identity, ap_name: str, app_url: str, assigned: bool,
                 continue
         return ImageFont.load_default()
 
-    panels = [("1. Configurer le Wi-Fi", qr_image(wifi_qr_payload(ap_name, identity.ap_password)), ap_name)]
+    panels = [
+        (
+            "1. Configurer le Wi-Fi",
+            qr_image(wifi_qr_payload(ap_name, identity.ap_password)),
+            ap_name,
+            "Scannez avec l'appareil photo,\npuis choisissez votre box.",
+        )
+    ]
     if not assigned:
         pairing_url = f"{app_url.rstrip('/')}/add-camera?code={identity.pairing_code}"
-        panels.append(("2. Ajouter dans l'appli", qr_image(pairing_url), identity.pairing_code))
+        panels.append(
+            (
+                "2. Ajouter dans l'appli",
+                qr_image(pairing_url),
+                identity.pairing_code,
+                "Scannez : le code est rempli\ntout seul dans MyCam.",
+            )
+        )
 
-    width, height = 40 + 360 * len(panels), 560
+    width, height = 40 + 360 * len(panels), 620
     label = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(label)
     draw.text((20, 16), f"MyCam — caméra n°{identity.camera_id}", fill="#47241d", font=font(28))
-    for index, (title, image, caption) in enumerate(panels):
+    for index, (title, image, caption, hint) in enumerate(panels):
         x = 20 + index * 360
         draw.text((x, 70), title, fill="#47241d", font=font(22))
         label.paste(image, (x, 110))
         draw.text((x, 440), caption, fill="#47241d", font=font(20))
-    draw.text((20, 480), f"Wi-Fi caméra : {ap_name}", fill="#82453c", font=font(18))
-    draw.text((20, 510), f"Mot de passe : {identity.ap_password}", fill="#82453c", font=font(18))
+        draw.multiline_text((x, 472), hint, fill="#82453c", font=font(16), spacing=4)
+    draw.text((20, 545), f"Wi-Fi caméra : {ap_name}", fill="#82453c", font=font(18))
+    draw.text((20, 575), f"Mot de passe : {identity.ap_password}", fill="#82453c", font=font(18))
     label.save(output)
 
 

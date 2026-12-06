@@ -29,31 +29,31 @@ flowchart LR
 
 ## Modules
 
-| Fichier | Responsabilité |
-|---------|----------------|
-| `CameraWebServer.ino` | séquence de démarrage, boucle principale (connexion API) |
-| `settings.h` | réglages **communs** à toutes les caméras (versionné) |
-| `root_ca.h` | autorités racines Let's Encrypt (publiques) pour vérifier le TLS |
-| `board_config.h`, `camera_pins.h` | choix de la carte et brochage (fichiers Espressif) |
-| `app_camera` | initialisation du capteur ; `cameraWithFrame()` : capture sous verrou (direct et SD ne se gênent pas) |
-| `app_device_client` | client WebSocket TLS : authentification, commandes `stream:start/stop/ota`, envoi des images, alertes, heartbeat |
-| `app_ota` | téléchargement HTTPS, vérification SHA-256, installation, redémarrage |
-| `app_surveillance` | tâche de fond : analyse d'une image / 500 ms, photo périodique, photo + alerte sur mouvement |
-| `app_motion_detector` | `MotionDetector::update()` : compare deux JPEG successifs |
-| `app_photo_storage` | montage SD, nommage horodaté, purge des plus anciennes, chiffrement AES-GCM optionnel |
-| `app_identity` | identité de la caméra lue dans la NVS (`Identity::load/get`) |
-| `app_wifi_portal` | Wi-Fi enregistré (NVS), point d'accès + portail captif avec liste des réseaux visibles |
-| `app_security` | comparaison en temps constant, échappement HTML |
-| `app_log.h` | macro `LOGF` (active seulement si `DEBUG_MODE 1`) |
-| `app_httpd.cpp` | serveur HTTP local de debug (compilé seulement si `ENABLE_LOCAL_HTTP 1`) |
+| Fichier                           | Responsabilité                                                                                                                    |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `CameraWebServer.ino`             | séquence de démarrage, boucle principale (connexion API)                                                                          |
+| `settings.h`                      | réglages **communs** à toutes les caméras (versionné)                                                                             |
+| `root_ca.h`                       | autorités racines Let's Encrypt (publiques) pour vérifier le TLS                                                                  |
+| `board_config.h`, `camera_pins.h` | choix de la carte et brochage (fichiers Espressif)                                                                                |
+| `app_camera`                      | initialisation du capteur ; `cameraWithFrame()` : capture sous verrou (direct et SD ne se gênent pas)                             |
+| `app_device_client`               | client WebSocket TLS : authentification, commandes `stream:start/stop/ota`, envoi des images, alertes, heartbeat                  |
+| `app_ota`                         | téléchargement HTTPS, vérification SHA-256, installation, redémarrage                                                             |
+| `app_surveillance`                | tâche de fond : analyse d'une image / 500 ms, photo périodique, photo + alerte sur mouvement                                      |
+| `app_motion_detector`             | `MotionDetector::update()` : compare deux JPEG successifs                                                                         |
+| `app_photo_storage`               | montage SD, nommage horodaté, purge des plus anciennes, chiffrement AES-GCM optionnel                                             |
+| `app_identity`                    | identité de la caméra lue dans la NVS (`Identity::load/get`)                                                                      |
+| `app_wifi_portal`                 | Wi-Fi enregistré (NVS), point d'accès + portail captif avec liste des réseaux visibles ; identifiants testés avant enregistrement |
+| `app_security`                    | comparaison en temps constant, échappement HTML                                                                                   |
+| `app_log.h`                       | macro `LOGF` (active seulement si `DEBUG_MODE 1`)                                                                                 |
+| `app_httpd.cpp`                   | serveur HTTP local de debug (compilé seulement si `ENABLE_LOCAL_HTTP 1`)                                                          |
 
 ## Exécution
 
-| Contexte | Cœur | Ce qui s'y exécute |
-|----------|------|--------------------|
-| `loop()` (tâche Arduino) | 1 | `DeviceClient::loop()` : réseau, envoi des images, alertes en attente, heartbeat |
-| tâche `surveillance` | 1 | détection, photos SD |
-| tâche `config_portal` | 1 | DNS + serveur web du portail (mode configuration uniquement) |
+| Contexte                 | Cœur | Ce qui s'y exécute                                                               |
+| ------------------------ | ---- | -------------------------------------------------------------------------------- |
+| `loop()` (tâche Arduino) | 1    | `DeviceClient::loop()` : réseau, envoi des images, alertes en attente, heartbeat |
+| tâche `surveillance`     | 1    | détection, photos SD                                                             |
+| tâche `config_portal`    | 1    | DNS + serveur web du portail (mode configuration uniquement)                     |
 
 Concurrence :
 
@@ -70,7 +70,9 @@ flowchart TD
   B -- non --> R[Redémarrage après 10 s]
   B -- oui --> C{Wi-Fi enregistré<br/>et connecté en 30 s ?}
   C -- non --> P[Portail de configuration<br/>AP ESP32-CAM-XXXXXX]
-  P -- "Wi-Fi saisi" --> R2[Redémarrage]
+  P -- "Wi-Fi choisi" --> T{Essai de connexion<br/>AP maintenu, 20 s max}
+  T -- "échec : mot de passe,<br/>réseau introuvable" --> P
+  T -- "connectée" --> E[Enregistrement NVS] --> R2[Redémarrage]
   P -- "10 min sans visite<br/>et Wi-Fi déjà connu" --> R2
   C -- oui --> N[Synchronisation NTP]
   N --> S[Tâche de surveillance<br/>photos SD + mouvement]
@@ -83,11 +85,11 @@ La surveillance locale démarre dans tous les cas (même sans Internet ni heure 
 
 ## Configuration
 
-| Fichier | Contenu | Versionné |
-|---------|---------|-----------|
-| `settings.h` | version, debug, intervalles, seuils de mouvement, limite SD, options | oui |
-| NVS `mycam` | `device_id`, `device_secret`, `ap_password`, `api_host`, `api_port` (écrits par `tools/prepare_camera.py`) | **non** : propre à la caméra |
-| NVS `wifi_cfg` | `ssid`, `pass` du foyer (préparation ou portail) | **non** |
+| Fichier        | Contenu                                                                                                    | Versionné                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `settings.h`   | version, debug, intervalles, seuils de mouvement, limite SD, options                                       | oui                          |
+| NVS `mycam`    | `device_id`, `device_secret`, `ap_password`, `api_host`, `api_port` (écrits par `tools/prepare_camera.py`) | **non** : propre à la caméra |
+| NVS `wifi_cfg` | `ssid`, `pass` du foyer (préparation ou portail)                                                           | **non**                      |
 
 ## Stockage
 
@@ -104,9 +106,18 @@ La surveillance locale démarre dans tous les cas (même sans Internet ni heure 
 
 ## Technologies
 
-| Domaine | Choix |
-|---------|-------|
-| Matériel | ESP32 (Xtensa double cœur), PSRAM 4 Mo, capteur OV2640/OV3660, lecteur micro-SD |
-| Framework | Arduino-ESP32 core 3.x (ESP-IDF 5), FreeRTOS |
+| Domaine       | Choix                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| Matériel      | ESP32 (Xtensa double cœur), PSRAM 4 Mo, capteur OV2640/OV3660, lecteur micro-SD                      |
+| Framework     | Arduino-ESP32 core 3.x (ESP-IDF 5), FreeRTOS                                                         |
 | Bibliothèques | esp32-camera, WebSockets (links2004), ArduinoJson 7, mbedTLS (SHA-256, AES-GCM), Preferences, SD_MMC |
-| Build | PlatformIO (`platformio.ini`) ou IDE Arduino |
+| Build         | PlatformIO (`platformio.ini`) ou IDE Arduino                                                         |
+
+### Vérification du Wi-Fi dans le portail
+
+L'ESP32 n'a qu'une radio : en mode AP+STA, le point d'accès suit le canal de la box dès que la station s'y
+connecte, ce qui déconnecte brièvement le téléphone. Le portail démarre donc son point d'accès **sur le canal du
+réseau le plus fort** (en général la box) pour éviter ce saut. Le résultat est servi par `/result`, rafraîchie
+par un en-tête HTTP `Refresh` (sans JavaScript, compatible avec la mini-fenêtre « portail captif » d'iOS et
+d'Android). La raison d'échec vient de l'évènement `ARDUINO_EVENT_WIFI_STA_DISCONNECTED` :
+`NO_AP_FOUND` → réseau introuvable ; `AUTH_FAIL`, `4WAY_HANDSHAKE_TIMEOUT`… → mot de passe incorrect.
