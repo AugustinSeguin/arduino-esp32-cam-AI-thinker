@@ -18,6 +18,13 @@
 #define ENABLE_LOCAL_HTTP 0
 #endif
 
+// DÉVELOPPEMENT UNIQUEMENT (env PlatformIO « esp32cam-lan ») : 1 = la caméra peut joindre une API locale
+// en WebSocket non chiffré, et SEULEMENT si api_host est une adresse IP privée (10.x, 172.16-31.x, 192.168.x).
+// Toute autre adresse reste en TLS. Toujours 0 pour une caméra livrée.
+#ifndef API_PLAINTEXT_LAN
+#define API_PLAINTEXT_LAN 0
+#endif
+
 // --- Connexion à l'API ----------------------------------------------------------
 #define DEFAULT_API_HOST "api.mycam.cleanascode.fr"  // remplaçable par caméra (clé NVS api_host)
 #define DEFAULT_API_PORT 443

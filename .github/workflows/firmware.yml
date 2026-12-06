@@ -17,7 +17,7 @@ jobs:
       matrix:
         variant:
           - { name: production, flags: "" }
-          - { name: debug-complet, flags: "-DDEBUG_MODE=1 -DENCRYPT_SD_PHOTOS=1 -DENABLE_LOCAL_HTTP=1" }
+          - { name: debug-complet, flags: "-DDEBUG_MODE=1 -DENCRYPT_SD_PHOTOS=1 -DENABLE_LOCAL_HTTP=1 -DAPI_PLAINTEXT_LAN=1" }
     name: build (${{ matrix.variant.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

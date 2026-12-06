@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -186,6 +187,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", help="port série de la caméra, ex. /dev/ttyUSB0")
     parser.add_argument("--wifi-ssid", help="Wi-Fi du foyer (sinon : portail de configuration)")
     parser.add_argument("--app-url", default=DEFAULT_APP_URL)
+    parser.add_argument(
+        "--api-host",
+        help="DEV : remplace l'hôte de l'API (ex. IP du PC sur le réseau local, avec le firmware esp32cam-lan)",
+    )
+    parser.add_argument("--api-port", type=int, help="DEV : remplace le port de l'API (ex. 3000)")
     parser.add_argument("--assigned", action="store_true", help="caméra déjà associée via device:assign")
     parser.add_argument("--mac", help="adresse MAC (évite de la lire sur la caméra)")
     parser.add_argument("--dry-run", action="store_true")
@@ -201,6 +207,11 @@ def main() -> None:
         sys.exit("--dry-run nécessite --mac.")
 
     identity = Identity.load(args.identity)
+    if args.api_host or args.api_port:
+        identity = dataclasses.replace(
+            identity, api_host=args.api_host or identity.api_host, api_port=args.api_port or identity.api_port
+        )
+        print(f"⚠️  API remplacée (développement) : {identity.api_host}:{identity.api_port}")
     wifi_password = getpass.getpass(f"Mot de passe du Wi-Fi « {args.wifi_ssid} » : ") if args.wifi_ssid else ""
     if args.wifi_ssid and not (8 <= len(wifi_password) <= 63):
         sys.exit("Mot de passe Wi-Fi invalide (8 à 63 caractères).")

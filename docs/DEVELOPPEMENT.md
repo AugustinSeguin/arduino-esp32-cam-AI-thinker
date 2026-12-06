@@ -30,11 +30,27 @@ pio run -t erase                 # effacer toute la flash (Wi-Fi enregistré com
 ## Configuration
 
 1. `settings.h` : réglages communs (versionné). Pour déboguer : `#define DEBUG_MODE 1`.
-2. Identité de la caméra : écrite dans la NVS par `tools/prepare_camera.py` (voir `docs/DEPLOIEMENT.md`). Pour développer :
-   - contre l'**API locale** : `npm run -s dev:device:provision -- --api-url https://<ton-hôte> > camera.json` côté API,
-     puis `prepare_camera.py --identity camera.json …` (l'ESP32 exige TLS : exposer l'API locale en https,
-     ex. tunnel `cloudflared`/`ngrok`) ;
-   - contre l'**API de production** : procédure de `docs/DEPLOIEMENT.md`.
+2. Identité de la caméra : écrite dans la NVS par `tools/prepare_camera.py` (voir `docs/DEPLOIEMENT.md`).
+
+### Tester une vraie caméra contre l'API de ton PC (réseau local)
+
+La caméra n'accepte que du WSS signé par Let's Encrypt : une API locale en HTTP lui est donc inaccessible avec le
+firmware normal. Pour le développement, l'environnement PlatformIO **`esp32cam-lan`** (journaux série activés)
+autorise le WebSocket **en clair, uniquement vers une adresse IP privée** (10.x, 172.16–31.x, 192.168.x) :
+
+```bash
+# côté API (.env : HOST=0.0.0.0, CLIENT_URL=http://<IP-du-PC>:5173, COOKIE_SAMESITE=lax)
+npm run -s dev:device:provision -- --api-url https://localhost > ~/camera-test.json
+# côté firmware
+pio run -e esp32cam-lan -t erase && pio run -e esp32cam-lan -t upload
+python3 tools/prepare_camera.py --identity ~/camera-test.json --port /dev/ttyUSB0 \
+  --api-host <IP-du-PC> --api-port 3000 --app-url http://<IP-du-PC>:5173
+pio device monitor -e esp32cam-lan
+```
+
+Au démarrage, le journal affiche `⚠️ Build de dev : API locale <IP>:3000 en clair`. **Ne jamais livrer ce
+firmware** : reflasher avec `pio run -e esp32cam -t erase -t upload` et préparer la caméra contre l'API de
+production. Guide pas à pas : `GUIDE_TEST_LOCAL.md` à la racine du dossier `cam`.
 
 Sans identité en NVS, la caméra démarre mais n'ouvre pas de portail et ne contacte pas l'API
 (message `Caméra non préparée`). Lire la NVS : `python -m esptool --port /dev/ttyUSB0 read-flash 0x9000 0x5000 nvs.bin`.

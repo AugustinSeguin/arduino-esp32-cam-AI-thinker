@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <WebSocketsClient.h>
+#include <IPAddress.h>
 #include <WiFi.h>
 
 #include "app_camera.h"
@@ -97,6 +98,24 @@ void sendPendingMotion() {
   sendJson(doc);
 }
 
+// Adresse IPv4 privée (RFC 1918) : seule cible autorisée en clair, et seulement dans un build de dev.
+[[maybe_unused]] bool isPrivateLanAddress(const String &host) {
+  IPAddress ip;
+  if (!ip.fromString(host)) return false;
+  return ip[0] == 10 || (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) || (ip[0] == 192 && ip[1] == 168);
+}
+
+void connectWebSocket(const DeviceIdentity &identity) {
+#if API_PLAINTEXT_LAN
+  if (isPrivateLanAddress(identity.apiHost)) {
+    LOGF("⚠️ Build de dev : API locale %s:%u en clair", identity.apiHost.c_str(), identity.apiPort);
+    webSocket.begin(identity.apiHost.c_str(), identity.apiPort, API_DEVICE_PATH);
+    return;
+  }
+#endif
+  webSocket.beginSslWithCA(identity.apiHost.c_str(), identity.apiPort, API_DEVICE_PATH, ROOT_CA_PEM, "");
+}
+
 void sendHeartbeatIfDue() {
   if (millis() - lastHeartbeatAt < API_HEARTBEAT_INTERVAL_MS) return;
   lastHeartbeatAt = millis();
@@ -114,7 +133,7 @@ void begin() {
   snprintf(authorizationHeader, sizeof(authorizationHeader), "Authorization: Device %s:%s",
            identity.deviceId.c_str(), identity.deviceSecret.c_str());
 
-  webSocket.beginSslWithCA(identity.apiHost.c_str(), identity.apiPort, API_DEVICE_PATH, ROOT_CA_PEM, "");
+  connectWebSocket(identity);
   webSocket.setExtraHeaders(authorizationHeader);
   webSocket.onEvent(onEvent);
   webSocket.setReconnectInterval(API_RECONNECT_INTERVAL_MS);
