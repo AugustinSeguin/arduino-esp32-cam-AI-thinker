@@ -9,7 +9,7 @@ sa partition NVS (0x9000) :
 Usage (caméra branchée en mode programmation, firmware déjà flashé) :
     pip install -r tools/requirements.txt
     python3 tools/prepare_camera.py --identity camera-3.json --port /dev/ttyUSB0 \\
-        --wifi-ssid "Livebox-1234" [--app-url https://mycam.cleanascode.fr] [--assigned]
+        --wifi-ssid "Livebox-1234" [--app-url https://app.mycam.cleanascode.fr] [--assigned]
 
     --identity : fichier JSON produit par `npm run -s device:provision` (dépôt mycam-api)
     --wifi-ssid : Wi-Fi du proche ; le mot de passe est demandé de façon masquée
@@ -34,7 +34,7 @@ from pathlib import Path
 
 NVS_OFFSET = "0x9000"
 NVS_SIZE = "0x5000"  # partition « nvs » de min_spiffs.csv
-DEFAULT_APP_URL = "https://mycam.cleanascode.fr"
+DEFAULT_APP_URL = "https://app.mycam.cleanascode.fr"
 
 
 @dataclass(frozen=True)
