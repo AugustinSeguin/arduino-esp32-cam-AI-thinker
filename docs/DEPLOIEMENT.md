@@ -38,19 +38,23 @@ Chez le proche : il branche la caméra, elle se connecte à sa box, elle est « 
 
 ### Variante sans connaître le Wi-Fi
 
-Omettre `--wifi-ssid` (et `--assigned` si tu ne l'as pas associée). Au premier démarrage la caméra ouvre
-son portail ; l'étiquette porte deux QR codes :
+Omettre `--wifi-ssid` (et `--assigned` si tu ne l'as pas associée). Chez le proche :
 
-1. **Configurer le Wi-Fi** : scanné avec l'appareil photo du téléphone, il rejoint le réseau de la caméra
+1. **Bouton WPS (méthode principale)** : il branche la caméra (sa LED rouge clignote) et appuie, dans les
+   2 minutes, sur le bouton WPS de sa box. La caméra reçoit le Wi-Fi, s'y connecte et l'enregistre :
+   ni téléphone, ni QR code, ni mot de passe.
+2. **Box sans bouton WPS** : après ces 2 minutes, la caméra ouvre son portail. Le QR « Wi-Fi » de l'étiquette,
+   scanné avec l'appareil photo du téléphone, il rejoint le réseau de la caméra
    (mot de passe propre à chaque caméra) ; la page s'ouvre seule et propose la liste des Wi-Fi visibles :
    choisir le sien, taper le mot de passe (case « Afficher le mot de passe »).
    **La caméra teste la connexion avant d'enregistrer** : la page affiche « Caméra connectée », ou
    « Mot de passe incorrect » / « Réseau introuvable » avec le formulaire pour corriger sur place. Rien n'est
    enregistré tant que la connexion n'a pas réussi ; la caméra redémarre 8 s après le succès.
-2. **Ajouter dans l'appli** : ouvre `https://mycam…/add-camera?code=…`, le code est déjà rempli.
+3. **Ajouter dans l'appli** (QR imprimé seulement si la caméra n'est associée à personne) : ouvre `https://mycam…/add-camera?code=…`, le code est déjà rempli.
 
-C'est aussi le plan B quand la box ou son mot de passe change : débrancher/rebrancher la caméra ; si elle
-n'arrive plus à se connecter, son portail s'ouvre (et elle retente sa box toutes les 10 minutes).
+C'est aussi la marche à suivre quand la box ou son mot de passe change : débrancher/rebrancher la caméra puis
+appuyer sur le bouton WPS de la box dans les 2 minutes (sinon portail ; la caméra retente sa box puis rouvre
+une fenêtre WPS toutes les 10 minutes). L'application affiche ces consignes sur la page d'une caméra hors ligne.
 
 ## Mettre à jour à distance (OTA)
 

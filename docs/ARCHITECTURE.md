@@ -12,10 +12,15 @@ flowchart LR
     STO[app_photo_storage<br/>carte SD]
     DEV[app_device_client<br/>WSS vers l'API]
     OTA[app_ota]
+    WPS[app_wps<br/>bouton WPS de la box]
     PORTAL[app_wifi_portal<br/>AP + portail captif]
+    STORE[app_wifi_store<br/>Wi-Fi en NVS]
   end
   MAIN --> CAMMOD
+  MAIN --> WPS
   MAIN --> PORTAL
+  WPS --> STORE
+  PORTAL --> STORE
   MAIN --> SURV
   MAIN --> DEV
   SURV --> CAMMOD
@@ -42,7 +47,9 @@ flowchart LR
 | `app_motion_detector`             | `MotionDetector::update()` : compare deux JPEG successifs                                                                         |
 | `app_photo_storage`               | montage SD, nommage horodaté, purge des plus anciennes, chiffrement AES-GCM optionnel                                             |
 | `app_identity`                    | identité de la caméra lue dans la NVS (`Identity::load/get`)                                                                      |
-| `app_wifi_portal`                 | Wi-Fi enregistré (NVS), point d'accès + portail captif avec liste des réseaux visibles ; identifiants testés avant enregistrement |
+| `app_wifi_store`                  | Wi-Fi du foyer en NVS (`WifiStore::load/save`), partagé par la préparation, le WPS et le portail                                  |
+| `app_wps`                         | `Wps::connect()` : fenêtre de 2 min pour le bouton WPS de la box (mode bouton), LED rouge clignotante, Wi-Fi enregistré si succès |
+| `app_wifi_portal`                 | dernier recours : point d'accès + portail captif avec liste des réseaux visibles ; identifiants testés avant enregistrement       |
 | `app_security`                    | comparaison en temps constant, échappement HTML                                                                                   |
 | `app_log.h`                       | macro `LOGF` (active seulement si `DEBUG_MODE 1`)                                                                                 |
 | `app_httpd.cpp`                   | serveur HTTP local de debug (compilé seulement si `ENABLE_LOCAL_HTTP 1`)                                                          |
@@ -69,11 +76,13 @@ flowchart TD
   A[Démarrage] --> B{Capteur OK ?}
   B -- non --> R[Redémarrage après 10 s]
   B -- oui --> C{Wi-Fi enregistré<br/>et connecté en 30 s ?}
-  C -- non --> P[Portail de configuration<br/>AP ESP32-CAM-XXXXXX]
+  C -- non --> WPS{Bouton WPS de la box<br/>appuyé dans les 2 min ?}
+  WPS -- oui --> E2[Enregistrement NVS] --> N
+  WPS -- non --> P[Portail de configuration<br/>AP ESP32-CAM-XXXXXX]
   P -- "Wi-Fi choisi" --> T{Essai de connexion<br/>AP maintenu, 20 s max}
   T -- "échec : mot de passe,<br/>réseau introuvable" --> P
   T -- "connectée" --> E[Enregistrement NVS] --> R2[Redémarrage]
-  P -- "10 min sans visite<br/>et Wi-Fi déjà connu" --> R2
+  P -- "10 min sans visite" --> R2
   C -- oui --> N[Synchronisation NTP]
   N --> S[Tâche de surveillance<br/>photos SD + mouvement]
   S --> L{loop : heure valide ?}
@@ -121,3 +130,18 @@ réseau le plus fort** (en général la box) pour éviter ce saut. Le résultat 
 par un en-tête HTTP `Refresh` (sans JavaScript, compatible avec la mini-fenêtre « portail captif » d'iOS et
 d'Android). La raison d'échec vient de l'évènement `ARDUINO_EVENT_WIFI_STA_DISCONNECTED` :
 `NO_AP_FOUND` → réseau introuvable ; `AUTH_FAIL`, `4WAY_HANDSHAKE_TIMEOUT`… → mot de passe incorrect.
+
+### Connexion par le bouton WPS
+
+Quand la caméra n'a pas de Wi-Fi, ou que le sien ne répond pas en 30 s (box changée), `Wps::connect()` ouvre
+une fenêtre de `WPS_WINDOW_MS` (2 min, la durée d'ouverture du WPS côté box) en mode **PBC** (bouton, sans code
+PIN). La LED rouge de la carte (`STATUS_LED_GPIO`, GPIO 33, active à l'état bas) clignote pendant l'attente.
+Les évènements `ARDUINO_EVENT_WPS_ER_*` sont reçus dans la tâche Wi-Fi et traités dans la boucle de
+`connect()` : succès → `esp_wifi_wps_disable()`, `WiFi.begin()` avec les identifiants reçus, enregistrement par
+`WifiStore::save(WiFi.SSID(), WiFi.psk())` ; échec, expiration ou chevauchement (deux box en WPS) → relance
+tant que la fenêtre est ouverte. Sans succès, le portail de configuration prend le relais ; après 10 min sans
+visite, la caméra redémarre et rouvre une fenêtre WPS : un proche peut donc rebrancher la caméra et appuyer
+sur WPS à tout moment.
+
+Sécurité : la box n'accepte le WPS que pendant 2 minutes après un appui physique sur son bouton ; le mode PIN
+(vulnérable aux attaques par force brute) n'est pas utilisé.

@@ -1,7 +1,6 @@
 #include "app_wifi_portal.h"
 
 #include <DNSServer.h>
-#include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
 
@@ -11,15 +10,11 @@
 #include "app_identity.h"
 #include "app_log.h"
 #include "app_security.h"
+#include "app_wifi_store.h"
 #include "settings.h"
 
 namespace {
 
-constexpr const char *PREF_NAMESPACE = "wifi_cfg";
-constexpr const char *KEY_SSID = "ssid";
-constexpr const char *KEY_PASSWORD = "pass";
-// Anciennes clés chiffrées en AES-ECB avec une clé codée en dur (audit M3) : supprimées.
-constexpr const char *LEGACY_KEYS[] = {"ssid_enc", "pass_enc"};
 constexpr byte DNS_PORT = 53;
 constexpr uint32_t PORTAL_TASK_STACK_BYTES = 8192;
 constexpr size_t MAX_LISTED_NETWORKS = 15;
@@ -51,7 +46,6 @@ WebServer *server = nullptr;
 DNSServer *dnsServer = nullptr;
 TaskHandle_t portalTask = nullptr;
 volatile bool portalRunning = false;
-bool retryHomeWiFiOnTimeout = false;
 std::vector<ScannedNetwork> networks;
 volatile WifiTest wifiTest = WifiTest::Idle;
 volatile uint8_t lastDisconnectReason = 0;  // écrit par l'évènement Wi-Fi (autre tâche)
@@ -102,15 +96,6 @@ bool isValidWifiPassword(const String &password) {
   return password.length() == 0 || (password.length() >= 8 && password.length() <= 63);
 }
 
-void saveWiFi(const String &ssid, const String &password) {
-  Preferences prefs;
-  prefs.begin(PREF_NAMESPACE, false);
-  for (const char *key : LEGACY_KEYS) prefs.remove(key);
-  prefs.putString(KEY_SSID, ssid);
-  prefs.putString(KEY_PASSWORD, password);
-  prefs.end();
-}
-
 // Raison de la dernière déconnexion de la box (évènement Wi-Fi, tâche réseau).
 void onStationDisconnected(arduino_event_id_t, arduino_event_info_t info) {
   lastDisconnectReason = info.wifi_sta_disconnected.reason;
@@ -129,7 +114,7 @@ void startWifiTest(const String &ssid, const String &password) {
 void endWifiTest(WifiTest outcome) {
   wifiTest = outcome;
   if (outcome == WifiTest::Succeeded) {
-    saveWiFi(pending.ssid, pending.password);
+    WifiStore::save(pending.ssid, pending.password);
     restartAt = millis() + RESTART_AFTER_SUCCESS_MS;
     LOGF("Wi-Fi vérifié et enregistré ; redémarrage imminent");
     return;
@@ -293,8 +278,8 @@ void redirectToForm() {
   server->send(302);
 }
 
-// Sert le DNS captif et le portail. Si un Wi-Fi est déjà enregistré (box encore en démarrage après
-// une coupure de courant), redémarre au bout de AP_TIMEOUT_MS sans visite pour retenter la connexion.
+// Sert le DNS captif et le portail. Sans visite pendant AP_TIMEOUT_MS, redémarre : la caméra retente
+// alors son Wi-Fi enregistré (box rallumée après une coupure) puis rouvre une fenêtre WPS.
 void portalLoop(void *) {
   const uint32_t start = millis();
   while (portalRunning) {
@@ -302,7 +287,7 @@ void portalLoop(void *) {
     server->handleClient();
     checkWifiTest();
     if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
-    if (retryHomeWiFiOnTimeout && wifiTest == WifiTest::Idle && millis() - start > AP_TIMEOUT_MS &&
+    if (wifiTest == WifiTest::Idle && millis() - start > AP_TIMEOUT_MS &&
         WiFi.softAPgetStationNum() == 0) {
       ESP.restart();
     }
@@ -313,15 +298,6 @@ void portalLoop(void *) {
 }
 
 }  // namespace
-
-bool loadSavedWiFi(String &outSsid, String &outPassword) {
-  Preferences prefs;
-  prefs.begin(PREF_NAMESPACE, true);
-  outSsid = prefs.getString(KEY_SSID, "");
-  outPassword = prefs.getString(KEY_PASSWORD, "");
-  prefs.end();
-  return outSsid.length() > 0;
-}
 
 String configApName() {
   String mac = WiFi.macAddress();
@@ -367,8 +343,6 @@ void startConfigAP() {
   server->begin();
   disconnectHandler = WiFi.onEvent(onStationDisconnected, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
-  String savedSsid, savedPassword;
-  retryHomeWiFiOnTimeout = loadSavedWiFi(savedSsid, savedPassword);
   portalRunning = true;
   xTaskCreatePinnedToCore(portalLoop, "config_portal", PORTAL_TASK_STACK_BYTES, nullptr, 1, &portalTask, 1);
 }

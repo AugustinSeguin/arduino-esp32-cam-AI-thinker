@@ -144,37 +144,62 @@ def render_label(identity: Identity, ap_name: str, app_url: str, assigned: bool,
                 continue
         return ImageFont.load_default()
 
-    panels = [
+    brown, brick, soft = "#47241d", "#82453c", "#7a5a52"
+    width, margin = 640, 24
+    qr_size = 200
+    sections_height = 330 + qr_size + (qr_size + 120 if not assigned else 0)
+    label = Image.new("RGB", (width, sections_height), "white")
+    draw = ImageDraw.Draw(label)
+
+    y = 18
+    draw.text((margin, y), f"MyCam — caméra n°{identity.camera_id}", fill=brown, font=font(28))
+    y += 52
+
+    # Connexion au Wi-Fi : le bouton WPS de la box d'abord, sans téléphone ni mot de passe.
+    draw.text((margin, y), "Connecter la caméra au Wi-Fi", fill=brown, font=font(22))
+    y += 36
+    steps = (
+        "1. Branchez la caméra : sa petite LED rouge clignote.",
+        "2. Dans les 2 minutes, appuyez sur le bouton WPS",
+        "    de votre box (souvent marqué « WPS » ou ⇅).",
+        "3. Une minute plus tard, la caméra est « En ligne »",
+        "    dans l'application MyCam.",
+    )
+    for line in steps:
+        draw.text((margin, y), line, fill=brown, font=font(18))
+        y += 26
+    y += 18
+
+    # Secours : box sans bouton WPS → portail de configuration (point d'accès de la caméra).
+    draw.text((margin, y), "Box sans bouton WPS ? Après 2 minutes :", fill=brick, font=font(18))
+    y += 32
+    label.paste(qr_image(wifi_qr_payload(ap_name, identity.ap_password)).resize((qr_size, qr_size)), (margin, y))
+    text_x = margin + qr_size + 18
+    for offset, line in enumerate(
         (
-            "1. Configurer le Wi-Fi",
-            qr_image(wifi_qr_payload(ap_name, identity.ap_password)),
-            ap_name,
-            "Scannez avec l'appareil photo,\npuis choisissez votre box.",
+            "Scannez avec l'appareil",
+            "photo du téléphone, puis",
+            "choisissez votre box.",
+            "",
+            f"Wi-Fi : {ap_name}",
+            f"Mot de passe : {identity.ap_password}",
         )
-    ]
+    ):
+        draw.text((text_x, y + 10 + offset * 26), line, fill=soft if offset < 3 else brick, font=font(16))
+    y += qr_size + 24
+
     if not assigned:
         pairing_url = f"{app_url.rstrip('/')}/add-camera?code={identity.pairing_code}"
-        panels.append(
-            (
-                "2. Ajouter dans l'appli",
-                qr_image(pairing_url),
-                identity.pairing_code,
-                "Scannez : le code est rempli\ntout seul dans MyCam.",
-            )
-        )
+        draw.text((margin, y), "Ajouter la caméra dans l'application", fill=brown, font=font(20))
+        y += 34
+        label.paste(qr_image(pairing_url).resize((qr_size, qr_size)), (margin, y))
+        draw.text((text_x, y + 10), "Scannez : le code est", fill=soft, font=font(16))
+        draw.text((text_x, y + 36), "rempli tout seul.", fill=soft, font=font(16))
+        draw.text((text_x, y + 88), identity.pairing_code, fill=brown, font=font(20))
+        y += qr_size + 24
 
-    width, height = 40 + 360 * len(panels), 620
-    label = Image.new("RGB", (width, height), "white")
-    draw = ImageDraw.Draw(label)
-    draw.text((20, 16), f"MyCam — caméra n°{identity.camera_id}", fill="#47241d", font=font(28))
-    for index, (title, image, caption, hint) in enumerate(panels):
-        x = 20 + index * 360
-        draw.text((x, 70), title, fill="#47241d", font=font(22))
-        label.paste(image, (x, 110))
-        draw.text((x, 440), caption, fill="#47241d", font=font(20))
-        draw.multiline_text((x, 472), hint, fill="#82453c", font=font(16), spacing=4)
-    draw.text((20, 545), f"Wi-Fi caméra : {ap_name}", fill="#82453c", font=font(18))
-    draw.text((20, 575), f"Mot de passe : {identity.ap_password}", fill="#82453c", font=font(18))
+    label = label.crop((0, 0, width, y))
+
     label.save(output)
 
 
@@ -185,7 +210,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--identity", type=Path, required=True)
     parser.add_argument("--port", help="port série de la caméra, ex. /dev/ttyUSB0")
-    parser.add_argument("--wifi-ssid", help="Wi-Fi du foyer (sinon : portail de configuration)")
+    parser.add_argument("--wifi-ssid", help="Wi-Fi du foyer (sinon : bouton WPS de la box, puis portail)")
     parser.add_argument("--app-url", default=DEFAULT_APP_URL)
     parser.add_argument(
         "--api-host",

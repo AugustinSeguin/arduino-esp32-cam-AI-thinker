@@ -4,18 +4,19 @@ Ce document décrit **ce qui est réellement implémenté** dans le code (l'anci
 
 ## Modèle de sécurité
 
-| Sujet | Mise en œuvre | Fichier |
-|-------|---------------|---------|
-| Identité de la caméra | `DEVICE_ID` + `DEVICE_SECRET` propres à chaque caméra, générés par l'API (seul un HMAC du secret est stocké en base), écrits dans la NVS de la caméra par `tools/prepare_camera.py`. Révocable. | `app_identity.cpp` |
-| Connexion à l'API | WebSocket **sortant** chiffré (`wss://API_HOST/devices/connect`), en-tête `Authorization: Device <id>:<secret>`. Plus d'IP déclarée, plus de serveur exposé. | `app_device_client.cpp` |
-| TLS | Certificat du serveur vérifié avec les autorités racines Let's Encrypt (ISRG X1/X2) embarquées. Plus de `setInsecure()`. Connexion ouverte seulement après synchro NTP (dates de validité). | `app_device_client.cpp`, `app_ota.cpp` |
-| Direct vidéo | Envoyé uniquement quand l'API le demande (`stream:start`), c'est-à-dire quand un utilisateur **autorisé** regarde. | `app_device_client.cpp` |
-| Portail Wi-Fi | AP WPA2 avec un mot de passe **propre à chaque caméra** (étiquette). Saisie validée, sortie HTML échappée. Plus de page d'inscription. Redémarrage automatique après `AP_TIMEOUT_MS` si un Wi-Fi est déjà enregistré (coupure de la box). | `app_wifi_portal.cpp` |
-| Identifiants Wi-Fi | NVS (`Preferences`). L'ancien « chiffrement » AES-ECB à clé codée en dur a été retiré : il n'apportait aucune protection. La vraie protection est le chiffrement flash + NVS ci-dessous. | `app_wifi_portal.cpp` |
-| Photos SD | Option `ENCRYPT_SD_PHOTOS 1` (settings.h) : AES-256-GCM, clé dérivée du secret de la caméra. Lecture avec `tools/decrypt_photos.py`. | `app_photo_storage.cpp` |
-| Mises à jour | OTA HTTPS déclenchée par l'administrateur via l'API, URL limitée à `FIRMWARE_BASE_URL`, empreinte SHA-256 vérifiée avant activation. | `app_ota.cpp` |
-| Serveur HTTP local | Désactivé (`ENABLE_LOCAL_HTTP 0` dans settings.h). Si activé pour du debug : secret comparé en temps constant, pas de CORS. | `app_httpd.cpp` |
-| Journaux | Port série muet si `DEBUG_MODE 0` (settings.h). Aucun secret ni SSID n'est journalisé. | `app_log.h` |
+| Sujet                 | Mise en œuvre                                                                                                                                                                                                                                              | Fichier                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Identité de la caméra | `DEVICE_ID` + `DEVICE_SECRET` propres à chaque caméra, générés par l'API (seul un HMAC du secret est stocké en base), écrits dans la NVS de la caméra par `tools/prepare_camera.py`. Révocable.                                                            | `app_identity.cpp`                     |
+| Connexion à l'API     | WebSocket **sortant** chiffré (`wss://API_HOST/devices/connect`), en-tête `Authorization: Device <id>:<secret>`. Plus d'IP déclarée, plus de serveur exposé.                                                                                               | `app_device_client.cpp`                |
+| TLS                   | Certificat du serveur vérifié avec les autorités racines Let's Encrypt (ISRG X1/X2) embarquées. Plus de `setInsecure()`. Connexion ouverte seulement après synchro NTP (dates de validité).                                                                | `app_device_client.cpp`, `app_ota.cpp` |
+| Direct vidéo          | Envoyé uniquement quand l'API le demande (`stream:start`), c'est-à-dire quand un utilisateur **autorisé** regarde.                                                                                                                                         | `app_device_client.cpp`                |
+| Portail Wi-Fi         | AP WPA2 avec un mot de passe **propre à chaque caméra** (étiquette). Saisie validée, sortie HTML échappée. Plus de page d'inscription. Redémarrage automatique après `AP_TIMEOUT_MS` sans visite (nouvel essai du Wi-Fi enregistré puis du WPS).           | `app_wifi_portal.cpp`                  |
+| WPS                   | Mode bouton (PBC) uniquement, jamais le mode PIN (vulnérable à la force brute). Fenêtre de 2 min ouverte par la caméra seulement quand elle n'a pas de Wi-Fi utilisable ; la box, elle, n'accepte le WPS que 2 min après un appui physique sur son bouton. | `app_wps.cpp`                          |
+| Identifiants Wi-Fi    | NVS (`Preferences`). L'ancien « chiffrement » AES-ECB à clé codée en dur a été retiré : il n'apportait aucune protection. La vraie protection est le chiffrement flash + NVS ci-dessous.                                                                   | `app_wifi_store.cpp`                   |
+| Photos SD             | Option `ENCRYPT_SD_PHOTOS 1` (settings.h) : AES-256-GCM, clé dérivée du secret de la caméra. Lecture avec `tools/decrypt_photos.py`.                                                                                                                       | `app_photo_storage.cpp`                |
+| Mises à jour          | OTA HTTPS déclenchée par l'administrateur via l'API, URL limitée à `FIRMWARE_BASE_URL`, empreinte SHA-256 vérifiée avant activation.                                                                                                                       | `app_ota.cpp`                          |
+| Serveur HTTP local    | Désactivé (`ENABLE_LOCAL_HTTP 0` dans settings.h). Si activé pour du debug : secret comparé en temps constant, pas de CORS.                                                                                                                                | `app_httpd.cpp`                        |
+| Journaux              | Port série muet si `DEBUG_MODE 0` (settings.h). Aucun secret ni SSID n'est journalisé.                                                                                                                                                                     | `app_log.h`                            |
 
 ## Provisionner une caméra
 
@@ -42,7 +43,7 @@ Voir [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md) (PlatformIO recommandé, IDE
 
 Sans chiffrement de la flash, quiconque a la caméra en main peut lire `DEVICE_SECRET` et le Wi-Fi de la famille via le port série. Deux protections matérielles de l'ESP32 règlent ce point :
 
-- **Flash Encryption** (mode *Release*) : contenu de la flash illisible hors de la puce ; active aussi le chiffrement NVS.
+- **Flash Encryption** (mode _Release_) : contenu de la flash illisible hors de la puce ; active aussi le chiffrement NVS.
 - **Secure Boot V2** : seul un firmware signé par ta clé peut démarrer (OTA comprises).
 
 ⚠️ Ces options gravent des eFuses : **irréversible**. Une erreur rend la carte inutilisable. Tester d'abord sur une carte sacrifiée.
@@ -65,7 +66,7 @@ Générer la clé de signature (à conserver hors du dépôt, sauvegardée) :
 espsecure.py generate_signing_key --version 2 secure_boot_signing_key.pem
 ```
 
-Documentation Espressif : *Security > Flash Encryption* et *Security > Secure Boot V2*.
+Documentation Espressif : _Security > Flash Encryption_ et _Security > Secure Boot V2_.
 
 ## Limites connues
 

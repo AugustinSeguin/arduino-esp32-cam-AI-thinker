@@ -1,6 +1,7 @@
 // MyCam — firmware ESP32-CAM (AI-Thinker)
 //
-// Démarrage : caméra -> Wi-Fi du foyer (sinon portail de configuration) -> heure NTP
+// Démarrage : caméra -> Wi-Fi enregistré, sinon bouton WPS de la box (2 min), sinon portail de
+// configuration -> heure NTP
 // -> connexion WSS sortante vers l'API. La surveillance locale (photos SD, détection de
 // mouvement) tourne dans sa propre tâche, avec ou sans Internet.
 //
@@ -17,6 +18,8 @@
 #include "app_log.h"
 #include "app_surveillance.h"
 #include "app_wifi_portal.h"
+#include "app_wifi_store.h"
+#include "app_wps.h"
 #include "settings.h"
 
 void startCameraServer();  // app_httpd.cpp (vide si ENABLE_LOCAL_HTTP vaut 0)
@@ -44,7 +47,7 @@ static void startTimeSync() {
 
 static bool connectToHomeWiFi() {
   String ssid, password;
-  if (!loadSavedWiFi(ssid, password)) return false;
+  if (!WifiStore::load(ssid, password)) return false;
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
@@ -76,6 +79,8 @@ void setup() {
 
   if (connectToHomeWiFi()) {
     LOGF("Wi-Fi connecté");
+    startTimeSync();
+  } else if (Wps::connect(WPS_WINDOW_MS)) {
     startTimeSync();
   } else {
     LOGF("Wi-Fi indisponible : portail de configuration");

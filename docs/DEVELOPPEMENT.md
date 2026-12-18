@@ -22,7 +22,7 @@ pio run -t erase                 # effacer toute la flash (Wi-Fi enregistré com
 
 **IDE Arduino (alternative)** : ouvrir `CameraWebServer/CameraWebServer.ino`.
 
-- Gestionnaire de cartes : *esp32* d'Espressif, version **3.x** ; carte **AI Thinker ESP32-CAM**
+- Gestionnaire de cartes : _esp32_ d'Espressif, version **3.x** ; carte **AI Thinker ESP32-CAM**
 - Outils > Partition Scheme : **Minimal SPIFFS (1.9MB APP with OTA)** ; PSRAM : **Enabled**
 - Bibliothèques : **ArduinoJson** (Benoît Blanchon) ≥ 7, **WebSockets** (Markus Sattler) ≥ 2.7
 - Premier flash d'une caméra : Outils > **Erase All Flash Before Sketch Upload : Enabled**
@@ -61,14 +61,16 @@ Sans identité en NVS, la caméra démarre mais n'ouvre pas de portail et ne con
 
 `DEBUG_MODE 1` puis `pio device monitor`. Messages utiles :
 
-| Message | Signification |
-|---------|---------------|
-| `Init caméra échouée (XCLK=…)` | nappe du capteur mal enfichée, ou mauvaise carte dans `board_config.h` |
-| `Wi-Fi indisponible : portail de configuration` | aucun Wi-Fi enregistré ou connexion impossible en 30 s |
+| Message                                               | Signification                                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Init caméra échouée (XCLK=…)`                        | nappe du capteur mal enfichée, ou mauvaise carte dans `board_config.h`                     |
+| `WPS : appuyez sur le bouton WPS de la box (120 s)`   | aucun Wi-Fi utilisable : la LED rouge clignote, appuyer sur WPS sur la box                 |
+| `Wi-Fi obtenu par WPS et enregistré`                  | WPS réussi                                                                                 |
+| `Wi-Fi indisponible : portail de configuration`       | ni Wi-Fi enregistré ni WPS dans les 2 min                                                  |
 | `Portail de configuration démarré : ESP32-CAM-XXXXXX` | se connecter à ce réseau (mot de passe de l'étiquette ou QR code), puis http://192.168.4.1 |
-| `Carte SD montée, N octets de photos` | carte détectée |
-| `API connectée` / `API déconnectée` | état de la connexion WSS |
-| `OTA rejetée : …` | URL invalide, image incomplète ou empreinte différente |
+| `Carte SD montée, N octets de photos`                 | carte détectée                                                                             |
+| `API connectée` / `API déconnectée`                   | état de la connexion WSS                                                                   |
+| `OTA rejetée : …`                                     | URL invalide, image incomplète ou empreinte différente                                     |
 
 Aucun secret ni SSID n'est jamais affiché, même en debug.
 
@@ -79,13 +81,13 @@ identité provisionnée sur une autre base (dev/prod), caméra révoquée, ou `D
 
 ### Problèmes fréquents
 
-| Symptôme | Piste |
-|----------|-------|
-| Redémarrages en boucle, `Brownout detector was triggered` | alimentation trop faible |
-| `API déconnectée` en boucle | heure non synchronisée (NTP bloqué ?) → certificat jugé invalide ; vérifier `API_HOST` |
-| Pas de photos | carte SD absente, non FAT32, ou mal insérée |
-| Trop d'alertes | baisser la sensibilité : `MOTION_SIZE_DIFF_PERCENT` / `MOTION_CONTENT_DIFF_PERCENT` dans `settings.h` |
-| Upload impossible | GPIO0 non relié à GND au démarrage, ou mauvais port série |
+| Symptôme                                                  | Piste                                                                                                 |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Redémarrages en boucle, `Brownout detector was triggered` | alimentation trop faible                                                                              |
+| `API déconnectée` en boucle                               | heure non synchronisée (NTP bloqué ?) → certificat jugé invalide ; vérifier `API_HOST`                |
+| Pas de photos                                             | carte SD absente, non FAT32, ou mal insérée                                                           |
+| Trop d'alertes                                            | baisser la sensibilité : `MOTION_SIZE_DIFF_PERCENT` / `MOTION_CONTENT_DIFF_PERCENT` dans `settings.h` |
+| Upload impossible                                         | GPIO0 non relié à GND au démarrage, ou mauvais port série                                             |
 
 ### Serveur HTTP local (debug réseau)
 

@@ -2,7 +2,8 @@
 
 Firmware des caméras MyCam (carte **AI-Thinker ESP32-CAM**, capteur OV2640/OV3660) :
 
-- connexion au Wi-Fi du foyer via un portail captif (aucun identifiant codé en dur) ;
+- connexion au Wi-Fi du foyer : écrit à la préparation, sinon **bouton WPS de la box**, sinon portail captif
+  (aucun identifiant codé en dur) ;
 - connexion **sortante et chiffrée** vers l'API : direct vidéo à la demande, alertes de mouvement ;
 - photos sur carte micro-SD (toutes les 5 s + à chaque mouvement), purge automatique, chiffrement optionnel ;
 - mise à jour à distance (OTA) vérifiée.
@@ -26,13 +27,13 @@ python3 tools/prepare_camera.py --identity camera.json --port /dev/ttyUSB0 --wif
 
 ## Documentation
 
-| Document | Contenu |
-|----------|---------|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | modules, tâches, démarrage, configuration, technologies |
-| [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md) | installation, compilation, flash, débogage série |
-| [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | préparer une caméra à offrir, OTA, révocation |
-| [SECURITY_README.md](SECURITY_README.md) | modèle de sécurité, durcissement matériel |
-| [mycam-api/docs/PROTOCOLE_DEVICE.md](https://github.com/AugustinSeguin/mycam-api/blob/main/docs/PROTOCOLE_DEVICE.md) | contrat WebSocket avec l'API |
+| Document                                                                                                             | Contenu                                                 |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                                                                         | modules, tâches, démarrage, configuration, technologies |
+| [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md)                                                                       | installation, compilation, flash, débogage série        |
+| [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md)                                                                           | préparer une caméra à offrir, OTA, révocation           |
+| [SECURITY_README.md](SECURITY_README.md)                                                                             | modèle de sécurité, durcissement matériel               |
+| [mycam-api/docs/PROTOCOLE_DEVICE.md](https://github.com/AugustinSeguin/mycam-api/blob/main/docs/PROTOCOLE_DEVICE.md) | contrat WebSocket avec l'API                            |
 
 ## Branches
 

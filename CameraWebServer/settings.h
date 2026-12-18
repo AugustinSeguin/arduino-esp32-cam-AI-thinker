@@ -5,7 +5,7 @@
 // Ce qui est propre à UNE caméra (identité, secret, mot de passe d'AP, Wi-Fi du foyer) est dans
 // sa NVS, écrit par tools/prepare_camera.py : le même firmware sert à toutes les caméras.
 
-#define FIRMWARE_VERSION "2.3.0"
+#define FIRMWARE_VERSION "2.4.0"
 
 // --- Débogage -----------------------------------------------------------------
 // Les trois options ci-dessous peuvent aussi être forcées à la compilation (-DDEBUG_MODE=1…).
@@ -35,8 +35,15 @@
 
 // --- Wi-Fi ------------------------------------------------------------------------
 #define WIFI_CONNECT_TIMEOUT_MS 30000UL
-// Portail de configuration : redémarrage pour retenter le Wi-Fi enregistré (box encore éteinte)
+// Sans Wi-Fi utilisable au démarrage : fenêtre pendant laquelle la caméra attend un appui sur le
+// bouton WPS de la box (même durée que la fenêtre WPS des box), puis portail de configuration.
+#define WPS_WINDOW_MS (2UL * 60UL * 1000UL)
+// Portail sans visite : redémarrage pour retenter le Wi-Fi enregistré puis le WPS
 #define AP_TIMEOUT_MS (10UL * 60UL * 1000UL)
+// LED rouge de la carte AI-Thinker (active à l'état bas) ; -1 pour ne pas l'utiliser
+#ifndef STATUS_LED_GPIO
+#define STATUS_LED_GPIO 33
+#endif
 #define NTP_RETRY_INTERVAL_MS 30000UL
 
 // --- Photos sur la carte SD ------------------------------------------------------
