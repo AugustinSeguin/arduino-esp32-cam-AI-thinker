@@ -6,3 +6,4 @@ build/
 .vscode/*
 !.vscode/extensions.json
 __pycache__/
+.venv/
