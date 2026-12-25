@@ -68,6 +68,8 @@ Sans identité en NVS, la caméra démarre mais n'ouvre pas de portail et ne con
 | `Wi-Fi obtenu par WPS et enregistré`                  | WPS réussi                                                                                 |
 | `Wi-Fi indisponible : portail de configuration`       | ni Wi-Fi enregistré ni WPS dans les 2 min                                                  |
 | `Portail de configuration démarré : ESP32-CAM-XXXXXX` | se connecter à ce réseau (mot de passe de l'étiquette ou QR code), puis http://192.168.4.1 |
+| `Lumière : gain 7.94x, mode jour (3/6)`               | mesure du réglage jour/nuit (toutes les 5 s) : utile pour calibrer les seuils              |
+| `Réglage nuit activé` / `Réglage jour activé`         | bascule automatique jour/nuit                                                              |
 | `Carte SD montée, N octets de photos`                 | carte détectée                                                                             |
 | `API connectée` / `API déconnectée`                   | état de la connexion WSS                                                                   |
 | `OTA rejetée : …`                                     | URL invalide, image incomplète ou empreinte différente                                     |

@@ -2,6 +2,7 @@
 
 Firmware des caméras MyCam (carte **AI-Thinker ESP32-CAM**, capteur OV2640/OV3660) :
 
+- réglage automatique jour / nuit du capteur (meilleure image dans la pénombre) ;
 - connexion au Wi-Fi du foyer : écrit à la préparation, sinon **bouton WPS de la box**, sinon portail captif
   (aucun identifiant codé en dur) ;
 - connexion **sortante et chiffrée** vers l'API : direct vidéo à la demande, alertes de mouvement ;
