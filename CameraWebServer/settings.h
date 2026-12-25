@@ -5,7 +5,7 @@
 // Ce qui est propre à UNE caméra (identité, secret, mot de passe d'AP, Wi-Fi du foyer) est dans
 // sa NVS, écrit par tools/prepare_camera.py : le même firmware sert à toutes les caméras.
 
-#define FIRMWARE_VERSION "2.4.0"
+#define FIRMWARE_VERSION "2.5.0"
 
 // --- Débogage -----------------------------------------------------------------
 // Les trois options ci-dessous peuvent aussi être forcées à la compilation (-DDEBUG_MODE=1…).
@@ -35,6 +35,18 @@
 
 // --- Wi-Fi ------------------------------------------------------------------------
 #define WIFI_CONNECT_TIMEOUT_MS 30000UL
+// --- Réglage jour / nuit automatique (app_day_night) -------------------------------
+// 0 pour garder toujours le réglage « jour ». Gains en seizièmes (16 = 1x) : passage en nuit quand le
+// gain atteint ~7x (plafond « jour » : 8x), retour au jour quand il retombe sous 2x. Pour calibrer,
+// DEBUG_MODE 1 : le journal série affiche le gain mesuré à chaque vérification.
+#ifndef DAY_NIGHT_AUTO
+#define DAY_NIGHT_AUTO 1
+#endif
+#define DAY_NIGHT_CHECK_INTERVAL_MS 5000UL
+#define DAY_NIGHT_CONFIRMATIONS 6  // 6 mesures concordantes × 5 s = 30 s avant de basculer
+#define NIGHT_GAIN_THRESHOLD_X16 112
+#define DAY_GAIN_THRESHOLD_X16 32
+
 // Sans Wi-Fi utilisable au démarrage : fenêtre pendant laquelle la caméra attend un appui sur le
 // bouton WPS de la box (même durée que la fenêtre WPS des box), puis portail de configuration.
 #define WPS_WINDOW_MS (2UL * 60UL * 1000UL)

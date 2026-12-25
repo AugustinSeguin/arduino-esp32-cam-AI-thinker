@@ -70,6 +70,14 @@ bool cameraInit() {
   return s_cameraLock != nullptr;
 }
 
+bool cameraWithSensor(const std::function<void(sensor_t *sensor)> &use, uint32_t timeoutMs) {
+  if (!s_cameraLock || xSemaphoreTake(s_cameraLock, pdMS_TO_TICKS(timeoutMs)) != pdTRUE) return false;
+  sensor_t *sensor = esp_camera_sensor_get();
+  if (sensor) use(sensor);
+  xSemaphoreGive(s_cameraLock);
+  return sensor != nullptr;
+}
+
 bool cameraWithFrame(const std::function<void(camera_fb_t *frame)> &use, uint32_t timeoutMs) {
   if (!s_cameraLock || xSemaphoreTake(s_cameraLock, pdMS_TO_TICKS(timeoutMs)) != pdTRUE) return false;
 

@@ -12,4 +12,7 @@ bool cameraInit();
 // Retourne false si la capture a échoué.
 bool cameraWithFrame(const std::function<void(camera_fb_t *frame)> &use, uint32_t timeoutMs = 1000);
 
+// Accès aux réglages du capteur sous le même verrou (jamais pendant une capture en cours).
+bool cameraWithSensor(const std::function<void(sensor_t *sensor)> &use, uint32_t timeoutMs = 1000);
+
 #endif  // APP_CAMERA_H

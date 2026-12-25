@@ -17,6 +17,9 @@ class MotionDetector {
   // Retourne true si l'image diffère suffisamment de la précédente.
   bool update(const camera_fb_t *frame);
 
+  // Oublie l'image de référence (ex. après un changement de réglage jour/nuit, qui change toute l'image).
+  void reset() { hasBaseline_ = false; }
+
  private:
   static constexpr size_t SAMPLE_BYTES = 200;
   uint8_t sample_[SAMPLE_BYTES] = {};

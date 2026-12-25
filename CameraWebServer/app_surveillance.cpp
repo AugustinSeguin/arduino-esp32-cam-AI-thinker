@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "app_camera.h"
+#include "app_day_night.h"
 #include "app_motion_detector.h"
 #include "app_photo_storage.h"
 #include "settings.h"
@@ -25,6 +26,7 @@ void surveillanceLoop(void *arg) {
 
     const bool storageReady = PhotoStorage::ensureReady();
     if (storageReady) PhotoStorage::enforceLimit();
+    if (DayNight::update()) detector.reset();  // pas de fausse alerte au changement de réglage
 
     cameraWithFrame([&](camera_fb_t *frame) {
       const uint32_t now = millis();

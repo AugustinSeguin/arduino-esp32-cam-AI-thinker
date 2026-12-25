@@ -44,6 +44,7 @@ flowchart LR
 | `app_device_client`               | client WebSocket TLS : authentification, commandes `stream:start/stop/ota`, envoi des images, alertes, heartbeat                  |
 | `app_ota`                         | téléchargement HTTPS, vérification SHA-256, installation, redémarrage                                                             |
 | `app_surveillance`                | tâche de fond : analyse d'une image / 500 ms, photo périodique, photo + alerte sur mouvement                                      |
+| `app_day_night`                   | réglage automatique jour / nuit du capteur d'après son gain (hystérésis, 30 s de confirmation)                                    |
 | `app_motion_detector`             | `MotionDetector::update()` : compare deux JPEG successifs                                                                         |
 | `app_photo_storage`               | montage SD, nommage horodaté, purge des plus anciennes, chiffrement AES-GCM optionnel                                             |
 | `app_identity`                    | identité de la caméra lue dans la NVS (`Identity::load/get`)                                                                      |
@@ -145,3 +146,21 @@ sur WPS à tout moment.
 
 Sécurité : la box n'accepte le WPS que pendant 2 minutes après un appui physique sur son bouton ; le mode PIN
 (vulnérable aux attaques par force brute) n'est pas utilisé.
+
+### Réglage jour / nuit automatique
+
+L'ESP32-CAM n'a pas de vision infrarouge (capteur OV2640 avec filtre IR) et sa LED de flash éclaire en lumière
+visible : elle reste éteinte. Pour mieux voir dans la pénombre, `DayNight::update()` (tâche de surveillance,
+toutes les 5 s, sous le verrou caméra via `cameraWithSensor`) lit le **gain** du capteur (registre `GAIN`) :
+
+- en réglage **jour** (réglages d'usine, gain plafonné à 8x), un gain ≥ 7x pendant 30 s signifie que la pose et
+  le gain sont au maximum : il fait sombre → réglage **nuit** : plafond de gain 128x, pose longue (« AEC DSP »),
+  exposition +2, luminosité +1 ;
+- en réglage **nuit**, un gain ≤ 2x pendant 30 s signifie que la lumière est revenue → réglage **jour**.
+
+L'écart entre les seuils (hystérésis) et les 30 s de confirmation évitent d'osciller au crépuscule ou au passage
+de phares. Après chaque bascule, la référence du détecteur de mouvement est réinitialisée (pas de fausse alerte).
+Coût du réglage nuit : moins d'images par seconde et plus de bruit. Dans le noir complet, rien n'est visible :
+il faut alors un capteur sans filtre IR et un projecteur infrarouge 850 nm. Seuils et activation
+(`DAY_NIGHT_AUTO`) dans `settings.h` ; avec `DEBUG_MODE 1`, le journal série affiche le gain mesuré pour
+calibrer.
